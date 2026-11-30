@@ -1,0 +1,22 @@
+A=> SELECT id, owner, balance FROM accounts ORDER BY id;
+      id |       owner       | balance
+     ----+-------------------+---------
+       1 | Пекарня на Мира   | 1000.00
+       2 | Пекарня на Ленина |  500.00
+     (2 rows)
+A=> BEGIN;
+A=> UPDATE accounts SET balance = balance - 300 WHERE id = 1;
+A=> UPDATE accounts SET balance = balance + 300 WHERE id = 2;
+A=> INSERT INTO transfer_log (from_id, to_id, amount) VALUES (1, 2, 300);
+A=> COMMIT;
+A=> SELECT id, owner, balance FROM accounts ORDER BY id;
+      id |       owner       | balance
+     ----+-------------------+---------
+       1 | Пекарня на Мира   |  700.00
+       2 | Пекарня на Ленина |  800.00
+     (2 rows)
+A=> SELECT count(*) AS transfers FROM transfer_log;
+      transfers
+     -----------
+              1
+     (1 row)
