@@ -1,6 +1,6 @@
 # Проверка восстановления копии
 
-Копия, которую не пробовали восстановить, копией не считается. Ниже — проверка на рабочем сервере 24.11.2026 и проверка воспроизводимости в CI.
+Копия, которую не пробовали восстановить, копией не считается. Ниже — проверка на рабочем сервере 24.11.2026, проверка облачной копии 30.11.2026 и проверка воспроизводимости в CI.
 
 ## Рабочий сервер, 24.11.2026
 
@@ -45,6 +45,62 @@ verify exit 0, pult_restore_check dropped
 Рабочая база во время проверки продолжала принимать результаты проверок раз в минуту. Строки, пришедшие после снятия копии, `verify.sh` не учитывает: сравнивает только строки с идентификатором не больше максимального в копии.
 
 Проверка снята до выкатки этой версии, поэтому схема в ней `0006`. После выкатки миграций `0007`–`0010` проверка повторяется командой `deploy/db/restore-check-compose.sh`, и каждый месяц она идёт по cron.
+
+## Облачная копия, 30.11.2026
+
+Облачное хранилище — Backblaze B2, бакет `pult-backups`, доступ по S3. Ключ выпущен только на этот бакет, лежит на сервере в `/root/.config/pult/offsite.env` (права 600).
+
+Порядок:
+
+1. Ночная копия рабочей базы отправлена в облако той же командой `rclone copy`, что в `backup-compose.sh`.
+2. `rclone check` сверил размер и хэш файла в облаке с локальным.
+3. Копия скачана из облака обратно и развёрнута `restore-check-compose.sh` в пустую базу рядом с рабочей, `verify.sh` сверил базы.
+
+```text
+$ date -u
+Mon Nov 30 06:01:16 UTC 2026
+$ rclone copy /var/backups/pult/pult_20261130T031501Z.dump $OFFSITE_REMOTE/daily/
+uploaded
+$ rclone ls $OFFSITE_REMOTE
+  3932279 daily/pult_20261130T031501Z.dump
+$ rclone check --one-way /var/backups/pult $OFFSITE_REMOTE/daily --include pult_20261130T031501Z.dump
+NOTICE: S3 bucket pult-backups path daily: 0 differences found
+NOTICE: S3 bucket pult-backups path daily: 1 matching files
+$ rclone copy $OFFSITE_REMOTE/daily/pult_20261130T031501Z.dump /tmp/offsite-check/
+downloaded
+$ deploy/db/restore-check-compose.sh /tmp/offsite-check/pult_20261130T031501Z.dump
+copy: pult_20261130T031501Z.dump, 3932279 bytes
+NOTICE:  database "pult_restore_check" does not exist, skipping
+restore took 5 s
+schema           e43e148570c5deab  ok
+agent_task                  1  ok
+app_user                    6  ok
+audit_event                 0  ok
+block                       9  ok
+block_link                  9  ok
+block_scope                 5  ok
+change_request              0  ok
+check_result           545051  ok
+deployment                  0  ok
+health_check               35  ok
+project                     3  ok
+project_member              6  ok
+task_message                0  ok
+user_session               10  ok
+alembic_version          0006  ok
+verify exit 0, pult_restore_check dropped
+exit=0
+```
+
+| Что сверялось | Результат |
+|---|---|
+| Файл в облаке и на диске | размер и хэш совпадают |
+| Структура: хэш `pg_dump --schema-only` | совпадает (`e43e148570c5deab`) |
+| Число строк в 15 таблицах | совпадает во всех, в том числе 545 051 результат проверок |
+| Версия схемы Alembic | `0006` в обеих базах |
+| Время восстановления | 5 с |
+
+Если сервер потерян целиком, база поднимается из облачной копии. По расписанию копии в облако отправляет `backup-compose.sh` этой версии после выкатки.
 
 ## CI: воспроизводимость и восстановление
 
