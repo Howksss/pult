@@ -17,10 +17,10 @@ A=> UPDATE accounts SET balance = balance + 200 WHERE id = 3;
      ERROR:  current transaction is aborted, commands ignored until end of transaction block
 A=> ROLLBACK;
 A=> SELECT id, owner, balance FROM accounts ORDER BY id;
-      id |              owner               | balance
-     ----+----------------------------------+---------
-       1 | РџРµРєР°СЂРЅСЏ РЅР° РњРёСЂР°     |  700.00
-       2 | РџРµРєР°СЂРЅСЏ РЅР° Р›РµРЅРёРЅР° |  800.00
+      id |       owner       | balance
+     ----+-------------------+---------
+       1 | Пекарня на Мира   |  700.00
+       2 | Пекарня на Ленина |  800.00
      (2 rows)
 A=> SELECT count(*) AS transfers FROM transfer_log;
       transfers

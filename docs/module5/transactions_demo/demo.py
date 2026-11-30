@@ -92,6 +92,7 @@ def setup(database: str) -> None:
     subprocess.run(
         ["psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-d", database, "-f", str(HERE / "setup.sql")],
         check=True,
+        env=dict(os.environ, PGCLIENTENCODING="UTF8"),
     )
 
 
