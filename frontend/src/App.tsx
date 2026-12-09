@@ -22,6 +22,9 @@ import {
 } from "./api";
 import { NewProject, SignIn } from "./components/Auth";
 import { MembersPanel } from "./components/Members";
+import { TaskCard } from "./components/TaskCard";
+import { TaskList } from "./components/TaskList";
+import { TaskReport } from "./components/TaskReport";
 import { BlockNode } from "./components/BlockNode";
 import { FlowEdge } from "./components/FlowEdge";
 import { Icon } from "./components/Icon";
@@ -36,6 +39,7 @@ import {
   toNodes,
   type BlockNode as BlockNodeType,
 } from "./graph";
+import { useRoute, type Route } from "./route";
 
 const REFRESH_MS = 10_000;
 const INSPECTOR_WIDTH = 436;
@@ -47,15 +51,16 @@ interface BoardProps {
   me: Me;
   onSwitch: (projectId: number) => void;
   onLogout: () => void;
+  blockId?: number | null;
 }
 
-function Board({ project, me, onSwitch, onLogout }: BoardProps) {
+function Board({ project, me, onSwitch, onLogout, blockId = null }: BoardProps) {
   const [showMembers, setShowMembers] = useState(false);
   const [graph, setGraph] = useState<Graph | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [nodes, setNodes] = useState<BlockNodeType[]>([]);
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [selectedId, setSelectedId] = useState<number | null>(blockId);
   const { fitView, flowToScreenPosition, getNode, getZoom, setCenter, zoomIn, zoomOut } =
     useReactFlow<BlockNodeType>();
 
@@ -82,6 +87,12 @@ function Board({ project, me, onSwitch, onLogout }: BoardProps) {
       window.clearInterval(timer);
     };
   }, [project.id, onLogout]);
+
+  useEffect(() => {
+    if (blockId !== null) {
+      setSelectedId(blockId);
+    }
+  }, [blockId]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -169,7 +180,9 @@ function Board({ project, me, onSwitch, onLogout }: BoardProps) {
         summary={summary}
         updatedAt={graph?.generated_at ?? null}
         stale={error !== null}
-        onShowBlock={(blockId) => focus(blockId, true)}
+        onShowBlock={(id) => focus(id, true)}
+        screen="board"
+        showReport={project.role !== "client"}
       />
       <main className={selected ? "canvas canvas--inspecting" : "canvas"}>
         {graph ? (
@@ -249,7 +262,7 @@ function Board({ project, me, onSwitch, onLogout }: BoardProps) {
           <Inspector
             graph={graph}
             block={selected}
-            onSelect={(blockId) => focus(blockId, true)}
+            onSelect={(id) => focus(id, true)}
             onClose={() => setSelectedId(null)}
           />
         )}
@@ -258,7 +271,45 @@ function Board({ project, me, onSwitch, onLogout }: BoardProps) {
   );
 }
 
+interface WorkspaceProps {
+  project: MemberProject;
+  me: Me;
+  route: Exclude<Route, { screen: "board" }>;
+  onSwitch: (projectId: number) => void;
+  onLogout: () => void;
+}
+
+function Workspace({ project, me, route, onSwitch, onLogout }: WorkspaceProps) {
+  return (
+    <div className="layout">
+      <TopBar
+        projectId={project.id}
+        projects={me.projects}
+        userName={me.full_name}
+        onSwitchProject={onSwitch}
+        onLogout={onLogout}
+        projectName={project.name}
+        counts={null}
+        summary={null}
+        updatedAt={null}
+        stale={false}
+        onShowBlock={() => undefined}
+        screen={route.screen === "report" ? "report" : "tasks"}
+        showReport={project.role !== "client"}
+      />
+      <main className="workspace">
+        {route.screen === "tasks" && <TaskList projectId={project.id} userId={me.id} />}
+        {route.screen === "task" && (
+          <TaskCard key={route.taskId} taskId={route.taskId} projectId={project.id} />
+        )}
+        {route.screen === "report" && <TaskReport projectId={project.id} />}
+      </main>
+    </div>
+  );
+}
+
 export default function App() {
+  const route = useRoute();
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   const [projectId, setProjectId] = useState(() =>
     Number(new URLSearchParams(window.location.search).get("project")),
@@ -271,7 +322,7 @@ export default function App() {
   }, []);
 
   const switchProject = useCallback((id: number) => {
-    window.history.replaceState(null, "", `?project=${id}`);
+    window.history.replaceState(null, "", `?project=${id}${window.location.hash}`);
     setProjectId(id);
   }, []);
 
@@ -298,6 +349,18 @@ export default function App() {
     );
   }
   const project = me.projects.find((item) => item.id === projectId) ?? me.projects[0];
+  if (route.screen !== "board") {
+    return (
+      <Workspace
+        key={project.id}
+        project={project}
+        me={me}
+        route={route}
+        onSwitch={switchProject}
+        onLogout={signOut}
+      />
+    );
+  }
   return (
     <ReactFlowProvider>
       <Board
@@ -306,6 +369,7 @@ export default function App() {
         me={me}
         onSwitch={switchProject}
         onLogout={signOut}
+        blockId={route.blockId}
       />
     </ReactFlowProvider>
   );

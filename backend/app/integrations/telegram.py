@@ -1,4 +1,5 @@
 import logging
+from typing import Any
 
 import httpx
 
@@ -23,6 +24,36 @@ def is_notable(previous: BlockStatus, current: BlockStatus) -> bool:
 def format_message(project: str, block: str, previous: BlockStatus, current: BlockStatus) -> str:
     headline = "Сбой блока" if current is BlockStatus.fail else "Блок восстановлен"
     return f"{headline} «{block}» в проекте «{project}»: {LABELS[previous]} → {LABELS[current]}"
+
+
+TASK_LABELS = {
+    "new": "поставлена",
+    "running": "в работе",
+    "awaiting_review": "на проверке",
+    "approved": "принята",
+    "rejected": "отклонена",
+    "deployed": "выкачена",
+    "failed": "не выполнена",
+}
+
+
+def format_task_event(event: dict[str, Any]) -> str:
+    task = event["task"]
+    change = event["change"]
+    status = TASK_LABELS[change["to_status"]]
+    if change["from_status"] is not None:
+        status = f"{TASK_LABELS[change['from_status']]} → {status}"
+    lines = [
+        f"Задача #{task['id']} «{task['title']}», блок «{task['block_name']}»: {status}",
+        f"Кто: {change['actor']['full_name']}",
+    ]
+    if change["to_status"] == "running" and change["from_status"] == "new":
+        lines.append(
+            f"Исполнитель: {task['assignee']['full_name']}, проверяет: {task['reviewer']['full_name']}"
+        )
+    if change["comment"]:
+        lines.append(f"Комментарий: {change['comment']}")
+    return "\n".join(lines)
 
 
 class TelegramNotifier:

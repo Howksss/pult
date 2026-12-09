@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pult — прототип экранов задач</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 system-ui, "Segoe UI", sans-serif; color: #1d1d1f; background: #f4f4f5; }
+  button, input, select, textarea { font: inherit; }
+  .proto { display: flex; gap: 12px; align-items: center; padding: 6px 16px; background: #fffbe6; border-bottom: 1px dashed #c9b458; font-size: 13px; }
+  .proto b { font-weight: 600; }
+  header { display: flex; align-items: center; gap: 18px; height: 56px; padding: 0 20px; background: #fff; border-bottom: 1px solid #d4d4d8; }
+  .logo { font-weight: 800; font-size: 22px; }
+  nav a { margin-right: 14px; color: #52525b; text-decoration: none; padding: 8px 4px; }
+  nav a.on { color: #000; font-weight: 600; border-bottom: 2px solid #000; }
+  .summary { border: 1px solid #a1a1aa; background: #fff; border-radius: 6px; padding: 6px 10px; cursor: pointer; }
+  .spacer { flex: 1; }
+  .screen { display: none; }
+  .screen.on { display: block; }
+  .board { position: relative; height: calc(100vh - 96px); }
+  .node { position: absolute; width: 190px; padding: 12px; background: #fff; border: 1.5px solid #71717a; border-radius: 10px; cursor: pointer; }
+  .node small { display: block; color: #71717a; }
+  .node.fail { border-style: dashed; border-width: 2.5px; }
+  .node.sel { outline: 3px solid #000; }
+  .panel { position: absolute; top: 0; right: 0; bottom: 0; width: 380px; background: #fff; border-left: 1px solid #d4d4d8; padding: 18px 20px; overflow-y: auto; display: none; }
+  .panel.on { display: block; }
+  h1 { font-size: 22px; margin: 0 0 14px; }
+  h2 { font-size: 17px; margin: 0 0 10px; }
+  h3 { font-size: 14px; color: #52525b; margin: 18px 0 8px; }
+  label { display: grid; gap: 4px; margin-bottom: 10px; color: #3f3f46; font-size: 14px; }
+  input, select, textarea { width: 100%; min-height: 38px; padding: 6px 10px; border: 1px solid #a1a1aa; border-radius: 6px; background: #fff; color: #18181b; }
+  .btn { min-height: 40px; padding: 0 16px; border: 1.5px solid #18181b; border-radius: 20px; background: #fff; cursor: pointer; font-weight: 600; }
+  .btn.main { background: #18181b; color: #fff; }
+  .link { color: #000; text-decoration: underline; cursor: pointer; }
+  .muted { color: #52525b; }
+  .ok { padding: 8px 0; }
+  .page { max-width: 1000px; margin: 0 auto; padding: 24px 20px 60px; }
+  .filters { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; margin-bottom: 14px; }
+  .filters label { width: 160px; margin: 0; }
+  table { width: 100%; border-collapse: collapse; background: #fff; }
+  th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid #e4e4e7; vertical-align: top; }
+  th { color: #52525b; font-weight: 500; font-size: 14px; }
+  tr.row { cursor: pointer; }
+  tr.row:hover { background: #f4f4f5; }
+  .steps { display: grid; grid-template-columns: repeat(4, 1fr); margin: 12px 0 18px; }
+  .steps div { border-top: 4px solid #d4d4d8; padding-top: 6px; color: #71717a; font-size: 14px; }
+  .steps div.done { border-color: #18181b; color: #18181b; }
+  .steps div.cur { border-color: #71717a; color: #18181b; font-weight: 600; }
+  .steps div.stop { text-decoration: line-through; }
+  dl { display: grid; grid-template-columns: 140px 1fr; gap: 8px 16px; margin: 0 0 16px; }
+  dt { color: #52525b; }
+  dd { margin: 0; }
+  .actions { padding: 14px 0; border-top: 1px solid #d4d4d8; border-bottom: 1px solid #d4d4d8; margin-bottom: 16px; }
+  .actions .btn { margin-right: 10px; }
+  .form { display: none; margin-top: 14px; max-width: 560px; }
+  .form.on { display: block; }
+  .err { color: #b91c1c; font-size: 14px; }
+  .history li { padding: 6px 0; border-bottom: 1px solid #e4e4e7; list-style: none; }
+  .history { padding: 0; }
+  .numbers { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 1px; background: #d4d4d8; border: 1px solid #d4d4d8; margin: 16px 0; }
+  .numbers div { background: #fff; padding: 12px; }
+  .numbers b { display: block; font-size: 24px; }
+</style>
+</head>
+<body>
+<div class="proto">
+  <b>Прототип</b> · смотреть как:
+  <select id="role" aria-label="Роль в прототипе" style="width:auto;min-height:28px">
+    <option value="client">заказчик</option>
+    <option value="owner">владелец</option>
+    <option value="dev">разработчик</option>
+  </select>
+  <span class="muted">роль и данные ненастоящие, сервер не нужен</span>
+</div>
+<header>
+  <span class="logo">Pult</span>
+  <span class="muted">Пилот: планирование выпечки</span>
+  <nav>
+    <a href="#board" data-nav="board">Доска</a>
+    <a href="#tasks" data-nav="tasks">Задачи</a>
+    <a href="#report" data-nav="report" id="nav-report">Отчёт</a>
+  </nav>
+  <button class="summary" id="summary">● Сбой: POS-система →</button>
+  <span class="spacer"></span>
+  <span class="muted">4 из 5 работают</span>
+</header>
+
+<section class="screen" id="board">
+  <div class="board">
+    <div class="node" style="left:40px;top:60px" data-block="VPS"><small>Сервер</small>VPS<small>работает</small></div>
+    <div class="node" style="left:300px;top:60px" data-block="Расчёт плана"><small>Задание по расписанию</small>Расчёт плана<small>работает</small></div>
+    <div class="node fail" style="left:300px;top:230px" data-block="POS-система"><small>Интеграция</small>POS-система<small>сбой · не ответил за 10 с</small></div>
+    <div class="node" style="left:560px;top:60px" data-block="Погода API"><small>Интеграция</small>Погода API<small>работает</small></div>
+    <div class="node" style="left:560px;top:230px" data-block="Бот рассылки"><small>Бот</small>Бот рассылки<small>работает</small></div>
+    <aside class="panel" id="panel">
+      <span class="link" id="panel-close" style="float:right">закрыть</span>
+      <h2 id="panel-name">POS-система</h2>
+      <div id="panel-status">сбой · не ответил за 10 с</div>
+      <h3>Проверки</h3>
+      <div class="muted">POS отвечает — сбой, 2 мин назад</div>
+      <h3>Задача по блоку</h3>
+      <form id="task-form">
+        <label>Что случилось <input id="t-title" maxlength="200"></label>
+        <div class="err" id="t-err"></div>
+        <label>Подробности <textarea id="t-desc" rows="3" maxlength="4000"></textarea></label>
+        <button class="btn main" type="submit">Поставить</button>
+      </form>
+      <div class="ok" id="t-ok"></div>
+      <h3>Задачи блока</h3>
+      <div id="block-tasks"></div>
+    </aside>
+  </div>
+</section>
+
+<section class="screen" id="tasks">
+  <div class="page">
+    <h1>Задачи <span class="muted" id="tasks-count"></span></h1>
+    <div class="filters">
+      <label>Статус <select id="f-status"><option value="">любой</option></select></label>
+      <label>Блок <select id="f-block"><option value="">любой</option><option>POS-система</option><option>Расчёт плана</option><option>Бот рассылки</option></select></label>
+      <label>Участие <select id="f-who"><option value="">все задачи</option><option value="author">поставил я</option><option value="assignee">исполняю я</option><option value="reviewer">проверяю я</option></select></label>
+      <label>Поставлены с <input type="date"></label>
+      <label>по <input type="date"></label>
+    </div>
+    <table>
+      <thead><tr><th>№</th><th>Задача</th><th>Статус</th><th>Исполнитель</th><th>Поставлена</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+</section>
+
+<section class="screen" id="task">
+  <div class="page">
+    <span class="link" data-go="tasks">← Все задачи</span>
+    <h1 id="c-title" style="margin-top:12px"></h1>
+    <div id="c-status" style="font-weight:600"></div>
+    <div class="steps" id="c-steps"></div>
+    <dl id="c-facts"></dl>
+    <div class="actions" id="c-actions"></div>
+    <div class="ok" id="c-ok"></div>
+    <h2>История</h2>
+    <ul class="history" id="c-history"></ul>
+  </div>
+</section>
+
+<section class="screen" id="report">
+  <div class="page">
+    <h1>Отчёт по задачам</h1>
+    <div class="filters">
+      <label>С <input type="date" value="2026-11-10"></label>
+      <label>по <input type="date" value="2026-12-09"></label>
+      <button class="btn main">Показать</button>
+    </div>
+    <div class="numbers">
+      <div>поставлено<b>4</b></div><div>принято<b>2</b></div><div>отклонено<b>1</b></div>
+      <div>ещё открыто<b>1</b></div><div>возвратов<b>1</b></div>
+      <div>до решения владельца<b>1,5 ч</b></div><div>до принятия<b>26 ч</b></div>
+    </div>
+    <h2>По блокам</h2>
+    <table><thead><tr><th>Блок</th><th>Поставлено</th><th>Принято</th></tr></thead>
+      <tbody><tr><td>POS-система</td><td>3</td><td>2</td></tr><tr><td>Расчёт плана</td><td>1</td><td>0</td></tr></tbody></table>
+    <h2 style="margin-top:20px">По исполнителям</h2>
+    <table><thead><tr><th>Исполнитель</th><th>Назначено</th><th>Принято</th><th>Возвратов</th></tr></thead>
+      <tbody><tr><td>Разработчик</td><td>2</td><td>2</td><td>1</td></tr></tbody></table>
+  </div>
+</section>
+
+<script>
+const LABELS = { new: "ждёт согласования", running: "в работе", awaiting_review: "на проверке", approved: "принята", rejected: "отклонена" };
+const STEP = { new: 0, running: 1, awaiting_review: 2, approved: 3, rejected: 1 };
+const PEOPLE = { client: "Управляющий сети", owner: "Владелец проекта", dev: "Разработчик" };
+const ROUTE = [
+  ["new", "running", "owner", "Согласовать и назначить", ["assignee", "reviewer"]],
+  ["new", "rejected", "owner", "Отклонить", ["comment"]],
+  ["running", "awaiting_review", "assignee", "Отправить на проверку", ["branch", "pr"]],
+  ["awaiting_review", "approved", "reviewer", "Принять", []],
+  ["awaiting_review", "running", "reviewer", "Вернуть на доработку", ["comment"]],
+];
+const FIELDS = {
+  assignee: '<label>Исполнитель <select data-f="assignee"><option value="">выберите</option><option value="dev">Разработчик, разработчик</option><option value="owner">Владелец проекта, владелец</option><option value="client">Управляющий сети, заказчик</option></select></label>',
+  reviewer: '<label>Проверяет <select data-f="reviewer"><option value="">выберите</option><option value="owner">Владелец проекта, владелец</option><option value="dev">Разработчик, разработчик</option><option value="client">Управляющий сети, заказчик</option></select></label>',
+  comment: '<label>Причина <textarea data-f="comment" rows="3"></textarea></label>',
+  branch: '<label>Ветка <input data-f="branch" placeholder="fix/pos-timeout"></label>',
+  pr: '<label>Номер pull request <input data-f="pr" inputmode="numeric"></label>',
+};
+let tasks = [
+  { id: 12, title: "POS-система не отвечает, план не рассчитан", block: "POS-система", status: "new", author: "client", assignee: null, reviewer: null, pr: null, created: "9 дек., 11:10", history: [["9 дек., 11:10", "client", "поставил задачу", ""]] },
+  { id: 11, title: "Шаблон Excel открывается с ошибкой", block: "Расчёт плана", status: "approved", author: "client", assignee: "dev", reviewer: "owner", pr: "#41, fix/template", created: "2 дек., 09:40", history: [["2 дек., 09:40", "client", "поставил задачу", ""], ["2 дек., 10:05", "owner", "ждёт согласования → в работе", ""], ["2 дек., 15:20", "dev", "в работе → на проверке", ""], ["3 дек., 11:00", "owner", "на проверке → принята", ""]] },
+  { id: 10, title: "Бот прислал план дважды", block: "Бот рассылки", status: "rejected", author: "client", assignee: null, reviewer: null, pr: null, created: "28 нояб., 08:15", history: [["28 нояб., 08:15", "client", "поставил задачу", ""], ["28 нояб., 09:00", "owner", "ждёт согласования → отклонена", "Повтор из-за ручного запуска, не сбой"]] },
+];
+let current = 12;
+let open = null;
+const $ = (id) => document.getElementById(id);
+const role = () => $("role").value;
+
+function show(name) {
+  document.querySelectorAll(".screen").forEach((s) => s.classList.toggle("on", s.id === name));
+  document.querySelectorAll("nav a").forEach((a) => a.classList.toggle("on", a.dataset.nav === (name === "task" ? "tasks" : name)));
+  if (name === "tasks") renderRows();
+  if (name === "task") renderCard();
+}
+function go(name) { location.hash = name; }
+window.addEventListener("hashchange", () => show(location.hash.slice(1) || "board"));
+
+function selectBlock(name) {
+  document.querySelectorAll(".node").forEach((n) => n.classList.toggle("sel", n.dataset.block === name));
+  $("panel").classList.add("on");
+  $("panel-name").textContent = name;
+  const node = document.querySelector(`[data-block="${name}"] small:last-child`);
+  $("panel-status").textContent = node.textContent;
+  $("t-ok").textContent = "";
+  renderBlockTasks(name);
+}
+function renderBlockTasks(name) {
+  const items = tasks.filter((t) => t.block === name);
+  $("block-tasks").innerHTML = items.length
+    ? items.map((t) => `<div><span class="link" data-task="${t.id}">${t.title}</span> · <span class="muted">${LABELS[t.status]}</span></div>`).join("")
+    : '<span class="muted">задач нет</span>';
+}
+document.querySelectorAll(".node").forEach((n) => n.addEventListener("click", () => selectBlock(n.dataset.block)));
+$("summary").addEventListener("click", () => { go("board"); selectBlock("POS-система"); });
+$("panel-close").addEventListener("click", () => $("panel").classList.remove("on"));
+$("task-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const title = $("t-title").value.trim();
+  if (!title) { $("t-err").textContent = "Опишите задачу"; return; }
+  $("t-err").textContent = "";
+  const id = Math.max(...tasks.map((t) => t.id)) + 1;
+  tasks.unshift({ id, title, block: $("panel-name").textContent, status: "new", author: role(), assignee: null, reviewer: null, pr: null, created: "9 дек., 11:30", history: [["9 дек., 11:30", role(), "поставил задачу", ""]] });
+  $("t-title").value = ""; $("t-desc").value = "";
+  $("t-ok").innerHTML = `Задача <span class="link" data-task="${id}">#${id}</span> поставлена`;
+  renderBlockTasks($("panel-name").textContent);
+});
+
+function renderRows() {
+  const status = $("f-status").value, block = $("f-block").value, who = $("f-who").value;
+  const rows = tasks.filter((t) => (!status || t.status === status) && (!block || t.block === block) && (!who || t[who] === role()));
+  $("tasks-count").textContent = rows.length;
+  $("rows").innerHTML = rows.map((t) => `<tr class="row" data-task="${t.id}"><td>${t.id}</td><td><span class="link">${t.title}</span><br><span class="muted">${t.block}</span></td><td>${LABELS[t.status]}</td><td>${t.assignee ? PEOPLE[t.assignee] : "—"}</td><td>${t.created}</td></tr>`).join("") || '<tr><td colspan="5" class="muted">задач нет</td></tr>';
+}
+Object.entries(LABELS).forEach(([value, label]) => $("f-status").insertAdjacentHTML("beforeend", `<option value="${value}">${label}</option>`));
+["f-status", "f-block", "f-who"].forEach((id) => $(id).addEventListener("change", renderRows));
+
+function canAct(actor, task) {
+  if (actor === "owner") return role() === "owner";
+  return task[actor] === role();
+}
+function renderCard() {
+  const t = tasks.find((x) => x.id === current);
+  $("c-title").textContent = `#${t.id} ${t.title}`;
+  $("c-status").textContent = LABELS[t.status];
+  const names = ["Поставлена", "Согласована", "На проверке", "Принята"];
+  $("c-steps").innerHTML = names.map((n, i) => {
+    const s = STEP[t.status];
+    const cls = t.status === "rejected" && i === s ? "stop cur" : i < s || (i === s && s === 3) ? "done" : i === s ? "cur" : "";
+    return `<div class="${cls}">${t.status === "rejected" && i === s ? "Отклонена" : n}</div>`;
+  }).join("");
+  $("c-facts").innerHTML = `<dt>Блок</dt><dd><span class="link" data-block-go="${t.block}">${t.block}</span></dd><dt>Поставил</dt><dd>${PEOPLE[t.author]}, ${t.created}</dd><dt>Исполнитель</dt><dd>${t.assignee ? PEOPLE[t.assignee] : "не назначен"}</dd><dt>Проверяет</dt><dd>${t.reviewer ? PEOPLE[t.reviewer] : "не назначен"}</dd>` + (t.pr ? `<dt>Правка</dt><dd>PR ${t.pr}</dd>` : "");
+  const steps = ROUTE.filter((r) => r[0] === t.status && canAct(r[2], t));
+  $("c-actions").style.display = steps.length ? "block" : "none";
+  $("c-actions").innerHTML = steps.map((r, i) => `<button class="btn" data-step="${i}">${r[3]}</button>`).join("") + steps.map((r, i) => `<form class="form${open === i ? " on" : ""}" data-form="${i}">${r[4].map((f) => FIELDS[f]).join("")}<div class="err"></div><button class="btn main" type="submit">${r[3]}</button> <span class="link" data-cancel>Отмена</span></form>`).join("");
+  $("c-actions").querySelectorAll("[data-step]").forEach((b) => b.addEventListener("click", () => { open = Number(b.dataset.step); renderCard(); }));
+  $("c-actions").querySelectorAll("[data-cancel]").forEach((b) => b.addEventListener("click", () => { open = null; renderCard(); }));
+  $("c-actions").querySelectorAll("form").forEach((f) => f.addEventListener("submit", (e) => { e.preventDefault(); apply(t, steps[Number(f.dataset.form)], f); }));
+  $("c-history").innerHTML = t.history.map((h) => `<li><span class="muted">${h[0]}</span> · ${PEOPLE[h[1]]} · ${h[2]}${h[3] ? `<br><span class="muted">${h[3]}</span>` : ""}</li>`).join("");
+}
+function apply(t, step, form) {
+  const v = {};
+  form.querySelectorAll("[data-f]").forEach((el) => (v[el.dataset.f] = el.value.trim()));
+  const missing = step[4].filter((f) => !v[f]);
+  const err = form.querySelector(".err");
+  if (missing.length) { err.textContent = "Заполните отмеченные поля"; return; }
+  if (step[4].includes("assignee") && v.assignee === v.reviewer) { err.textContent = "Проверяющий не может быть исполнителем"; return; }
+  if (step[4].includes("assignee") && (v.assignee === "client" || v.reviewer === "client")) { err.textContent = "Нужен владелец или разработчик"; return; }
+  const before = LABELS[t.status];
+  if (v.assignee) { t.assignee = v.assignee; t.reviewer = v.reviewer; }
+  if (v.pr) t.pr = `#${v.pr}, ${v.branch}`;
+  t.status = step[1];
+  t.history.push(["9 дек., 12:00", role(), `${before} → ${LABELS[t.status]}`, v.comment || ""]);
+  open = null;
+  renderCard();
+  $("c-ok").textContent = `Готово: задача ${LABELS[t.status]}`;
+}
+document.addEventListener("click", (e) => {
+  const task = e.target.closest("[data-task]");
+  if (task) { current = Number(task.dataset.task); open = null; $("c-ok").textContent = ""; go("task"); show("task"); }
+  const back = e.target.closest("[data-go]");
+  if (back) go(back.dataset.go);
+  const block = e.target.closest("[data-block-go]");
+  if (block) { go("board"); selectBlock(block.dataset.blockGo); }
+});
+$("role").addEventListener("change", () => {
+  $("nav-report").style.display = role() === "client" ? "none" : "";
+  open = null;
+  show(location.hash.slice(1) || "board");
+});
+$("nav-report").style.display = "none";
+show(location.hash.slice(1) || "board");
+</script>
+</body>
+</html>

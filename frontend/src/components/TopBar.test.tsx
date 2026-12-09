@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { SystemStatus, TopBar } from "./TopBar";
 
@@ -81,5 +81,44 @@ describe("TopBar", () => {
     expect(container.querySelector(".health")).toBeNull();
     expect(container.querySelector(".system-status")).toBeNull();
     expect(container.querySelector(".live")).toBeNull();
+  });
+  it("показывает разделы и отмечает текущий", () => {
+    render(
+      <TopBar
+        projectId={1}
+        projectName="Пилот"
+        counts={null}
+        summary={null}
+        updatedAt={null}
+        stale={false}
+        onShowBlock={() => undefined}
+        screen="tasks"
+        showReport
+      />,
+    );
+    const nav = screen.getByRole("navigation", { name: "Разделы" });
+    expect(within(nav).getByRole("link", { name: "Задачи" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(within(nav).getByRole("link", { name: "Доска" })).not.toHaveAttribute("aria-current");
+    expect(within(nav).getByRole("link", { name: "Отчёт" })).toHaveAttribute("href", "#/report");
+  });
+
+  it("заказчику отчёт не показывает", () => {
+    render(
+      <TopBar
+        projectId={1}
+        projectName="Пилот"
+        counts={null}
+        summary={null}
+        updatedAt={null}
+        stale={false}
+        onShowBlock={() => undefined}
+        screen="board"
+      />,
+    );
+    expect(screen.getByRole("link", { name: "Доска" })).toHaveAttribute("aria-current", "page");
+    expect(screen.queryByRole("link", { name: "Отчёт" })).not.toBeInTheDocument();
   });
 });

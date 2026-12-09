@@ -41,8 +41,10 @@ EXPECTED_TABLES = {
     "health_check",
     "project",
     "project_member",
+    "task_event",
     "task_message",
     "user_session",
+    "webhook",
 }
 
 
@@ -159,7 +161,12 @@ def fixture_rows(session: Session) -> None:
     )
     run(
         session,
-        "insert into agent_task (id, block_id, author_id, title, status) values (900, 900, 900, 't', 'new')",
+        "insert into agent_task (id, block_id, author_id, title, status, idempotency_key) "
+        "values (900, 900, 900, 't', 'new', 'key-900')",
+    )
+    run(
+        session,
+        "insert into webhook (project_id, url, secret) values (900, 'https://hooks.example', 's')",
     )
     run(
         session,
@@ -209,6 +216,29 @@ def fixture_rows(session: Session) -> None:
         (
             "update agent_task set finished_at = created_at - interval '1 hour' where id = 900",
             "ck_agent_task_finished_after_created",
+        ),
+        ("update agent_task set status = 'running' where id = 900", "ck_agent_task_assigned_in_work"),
+        (
+            "update agent_task set assignee_id = 900, reviewer_id = 900 where id = 900",
+            "ck_agent_task_reviewer_not_assignee",
+        ),
+        (
+            "insert into agent_task (block_id, author_id, title, status, idempotency_key) "
+            "values (901, 900, 'again', 'new', 'key-900')",
+            "uq_agent_task_author_key",
+        ),
+        (
+            "insert into task_event (task_id, actor_id, from_status, to_status) "
+            "values (900, 900, 'new', 'new')",
+            "ck_task_event_status_changes",
+        ),
+        (
+            "insert into webhook (project_id, url, secret) values (900, 'ftp://files.example', 's')",
+            "ck_webhook_url_http",
+        ),
+        (
+            "insert into webhook (project_id, url, secret) values (900, 'https://hooks.example', 's')",
+            "uq_webhook_project_url",
         ),
     ],
 )

@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { defaultChecksApi, defaultScopesApi, type Graph } from "../api";
+import { tasksApi } from "./taskFixtures";
 import { Inspector } from "./Inspector";
 
 const graph: Graph = {
@@ -71,6 +72,7 @@ function renderInspector(blockId: number) {
       onClose={onClose}
       checksApi={checksApi}
       scopesApi={{ ...defaultScopesApi, load: () => Promise.resolve([]) }}
+      tasksApi={tasksApi()}
     />,
   );
   return { onSelect, onClose };
@@ -110,9 +112,9 @@ describe("Inspector", () => {
     expect(screen.getByText("Без описания")).toBeInTheDocument();
   });
 
-  it("поле задачи агенту выключено до появления чата", () => {
+  it("внизу панели форма задачи по блоку", () => {
     renderInspector(3);
-    expect(screen.getByPlaceholderText("Что поправить в блоке «POS-система»?")).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Отправить" })).toBeDisabled();
+    expect(screen.getByPlaceholderText("Что не так с блоком «POS-система»")).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Поставить" })).toBeEnabled();
   });
 });

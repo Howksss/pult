@@ -1,10 +1,10 @@
 # Словарь данных
 
-Документ собран скриптом `backend/scripts/data_dictionary.py` из живой базы после `alembic upgrade head` (версия схемы `0011`). Описания берутся из комментариев `COMMENT ON` в базе (миграция 0009), поэтому словарь и схема не расходятся. Вручную не править: после изменения схемы запустить скрипт заново.
+Документ собран скриптом `backend/scripts/data_dictionary.py` из живой базы после `alembic upgrade head` (версия схемы `0012`). Описания берутся из комментариев `COMMENT ON` в базе (миграция 0009), поэтому словарь и схема не расходятся. Вручную не править: после изменения схемы запустить скрипт заново.
 
 Формат: таблица → столбец → тип → описание → ограничения. Ниже каждой таблицы — её ограничения с правилом предметной области и индексы с запросом, который они ускоряют.
 
-Содержание: [app_user](#app_user), [user_session](#user_session), [project](#project), [project_member](#project_member), [block](#block), [block_link](#block_link), [block_scope](#block_scope), [health_check](#health_check), [check_result](#check_result), [agent_task](#agent_task), [task_message](#task_message), [change_request](#change_request), [deployment](#deployment), [audit_event](#audit_event), [alembic_version](#alembic_version), [api_key](#api_key), [v_block_status](#v_block_status), [перечисления](#перечисления).
+Содержание: [app_user](#app_user), [user_session](#user_session), [project](#project), [project_member](#project_member), [block](#block), [block_link](#block_link), [block_scope](#block_scope), [health_check](#health_check), [check_result](#check_result), [agent_task](#agent_task), [task_event](#task_event), [task_message](#task_message), [change_request](#change_request), [deployment](#deployment), [audit_event](#audit_event), [webhook](#webhook), [alembic_version](#alembic_version), [api_key](#api_key), [v_block_status](#v_block_status), [перечисления](#перечисления).
 
 ## app_user
 
@@ -245,20 +245,29 @@
 |---|---|---|---|---|---|
 | `id` | integer | да | автонумерация | Идентификатор задачи | PK |
 | `block_id` | integer | да |  | Блок, по которому поставлена задача | NOT NULL; FK → block, ON DELETE CASCADE |
-| `author_id` | integer | да |  | Пользователь, который поставил задачу | NOT NULL; FK → app_user, ON DELETE RESTRICT |
+| `author_id` | integer | да |  | Пользователь, который поставил задачу | NOT NULL; UNIQUE (составной); FK → app_user, ON DELETE RESTRICT |
 | `title` | varchar(200) | да |  | Формулировка задачи | NOT NULL; CHECK ck_agent_task_title_not_blank |
-| `status` | task_status | да |  | Этап задачи, значения в типе task_status | NOT NULL |
+| `status` | task_status | да |  | Этап задачи, значения в типе task_status | NOT NULL; CHECK ck_agent_task_assigned_in_work |
 | `finished_at` | timestamptz | нет |  | Момент завершения. Пусто, пока задача не закрыта | CHECK ck_agent_task_finished_after_created |
 | `created_at` | timestamptz | да | `now()` | Момент постановки задачи | NOT NULL; CHECK ck_agent_task_finished_after_created |
+| `description` | text | нет |  | Подробности задачи от автора, если одной строки заголовка мало |  |
+| `assignee_id` | integer | нет |  | Исполнитель: владелец назначает его при согласовании, он отправляет правку на проверку | FK → app_user, ON DELETE RESTRICT; CHECK ck_agent_task_assigned_in_work; CHECK ck_agent_task_reviewer_not_assignee |
+| `reviewer_id` | integer | нет |  | Проверяющий: владелец назначает его при согласовании, он принимает правку или возвращает | FK → app_user, ON DELETE RESTRICT; CHECK ck_agent_task_assigned_in_work; CHECK ck_agent_task_reviewer_not_assignee |
+| `idempotency_key` | varchar(64) | нет |  | Ключ повтора из заголовка Idempotency-Key: повторная отправка той же задачи не создаёт дубликат | UNIQUE (составной) |
 
 Ограничения и правила, которые они защищают:
 
 | Ограничение | Вид | Определение | Правило предметной области |
 |---|---|---|---|
 | `agent_task_pkey` | PRIMARY KEY | PRIMARY KEY (id) | Задача однозначно определяется идентификатором |
+| `uq_agent_task_author_key` | UNIQUE | UNIQUE (author_id, idempotency_key) | Один ключ повтора — одна задача автора |
+| `agent_task_assignee_id_fkey` | FOREIGN KEY | FOREIGN KEY (assignee_id) REFERENCES app_user(id) ON DELETE RESTRICT | Исполнитель — пользователь Pult. Пользователя с назначенными задачами удалить нельзя. RESTRICT |
 | `agent_task_author_id_fkey` | FOREIGN KEY | FOREIGN KEY (author_id) REFERENCES app_user(id) ON DELETE RESTRICT | Нельзя удалить пользователя, который ставил задачи: история задач хранит автора. RESTRICT |
 | `agent_task_block_id_fkey` | FOREIGN KEY | FOREIGN KEY (block_id) REFERENCES block(id) ON DELETE CASCADE | Задачи по удалённому блоку удаляются вместе с ним. CASCADE |
+| `agent_task_reviewer_id_fkey` | FOREIGN KEY | FOREIGN KEY (reviewer_id) REFERENCES app_user(id) ON DELETE RESTRICT | Проверяющий — пользователь Pult. Пользователя с назначенными задачами удалить нельзя. RESTRICT |
+| `ck_agent_task_assigned_in_work` | CHECK | CHECK (((status <> ALL (ARRAY['running'::task_status, 'awaiting_review'::task_status])) OR ((assignee_id IS NOT NULL) AND (reviewer_id IS NOT NULL)))) | В работе и на проверке у задачи есть исполнитель и проверяющий |
 | `ck_agent_task_finished_after_created` | CHECK | CHECK (((finished_at IS NULL) OR (finished_at >= created_at))) | Задача не может завершиться раньше, чем поставлена |
+| `ck_agent_task_reviewer_not_assignee` | CHECK | CHECK (((assignee_id IS NULL) OR (reviewer_id IS NULL) OR (assignee_id <> reviewer_id))) | Правку проверяет не тот, кто её сделал |
 | `ck_agent_task_title_not_blank` | CHECK | CHECK ((TRIM(BOTH FROM title) <> ''::text)) | У задачи есть формулировка |
 
 Индексы и запросы, которые они ускоряют:
@@ -266,6 +275,40 @@
 | Индекс | Определение | Зачем |
 |---|---|---|
 | `ix_agent_task_block_id` | btree (block_id) | Каскадное удаление задач при удалении блока |
+
+## task_event
+
+История переходов задачи по маршруту и очередь их доставки подписчикам и в Telegram (таблица).
+
+| Столбец | Тип | Обязательный | По умолчанию | Описание | Ограничения |
+|---|---|---|---|---|---|
+| `id` | integer | да | автонумерация | Номер события, по нему получатель отбрасывает повторную доставку | PK |
+| `task_id` | integer | да |  | Задача, которая сменила статус | NOT NULL; FK → agent_task, ON DELETE CASCADE |
+| `actor_id` | integer | да |  | Кто сделал переход | NOT NULL; FK → app_user, ON DELETE RESTRICT |
+| `from_status` | task_status | нет |  | Статус до перехода. NULL — задачу только что поставили | CHECK ck_task_event_status_changes |
+| `to_status` | task_status | да |  | Статус после перехода | NOT NULL; CHECK ck_task_event_status_changes |
+| `comment` | text | нет |  | Причина отказа или возврата на доработку |  |
+| `created_at` | timestamptz | да | `now()` | Момент перехода | NOT NULL |
+| `attempts` | integer | да | `0` | Сколько раз доставка не удалась | NOT NULL; CHECK ck_task_event_attempts_not_negative |
+| `next_attempt_at` | timestamptz | да | `now()` | Не раньше этого момента воркер попробует доставить событие | NOT NULL |
+| `delivered_at` | timestamptz | нет |  | Когда событие доставлено всем получателям. NULL — ещё в очереди |  |
+
+Ограничения и правила, которые они защищают:
+
+| Ограничение | Вид | Определение | Правило предметной области |
+|---|---|---|---|
+| `task_event_pkey` | PRIMARY KEY | PRIMARY KEY (id) | Событие однозначно определяется номером |
+| `task_event_actor_id_fkey` | FOREIGN KEY | FOREIGN KEY (actor_id) REFERENCES app_user(id) ON DELETE RESTRICT | Автора перехода нельзя удалить, пока жива история. RESTRICT |
+| `task_event_task_id_fkey` | FOREIGN KEY | FOREIGN KEY (task_id) REFERENCES agent_task(id) ON DELETE CASCADE | История удаляется вместе с задачей. CASCADE |
+| `ck_task_event_attempts_not_negative` | CHECK | CHECK ((attempts >= 0)) | Счётчик попыток не отрицательный |
+| `ck_task_event_status_changes` | CHECK | CHECK (((from_status IS NULL) OR (from_status <> to_status))) | Переход меняет статус: из статуса в него же не переходят |
+
+Индексы и запросы, которые они ускоряют:
+
+| Индекс | Определение | Зачем |
+|---|---|---|
+| `ix_task_event_task_id` | btree (task_id) | История переходов в карточке задачи и в отчёте |
+| `ix_task_event_undelivered` | btree (next_attempt_at) WHERE (delivered_at IS NULL) | Очередь доставки: только недоставленные события по сроку попытки |
 
 ## task_message
 
@@ -376,6 +419,27 @@ Pull request, который агент открыл по задаче, и ре�
 | Индекс | Определение | Зачем |
 |---|---|---|
 | `ix_audit_event_block_id` | btree (block_id) | Обнуление ссылок аудита при удалении блока и журнал действий по блоку |
+
+## webhook
+
+Подписка проекта на события: адрес, куда Pult отправляет смену статуса задач (таблица).
+
+| Столбец | Тип | Обязательный | По умолчанию | Описание | Ограничения |
+|---|---|---|---|---|---|
+| `id` | integer | да | автонумерация | Идентификатор подписки | PK |
+| `project_id` | integer | да |  | Проект, события которого получает адрес | NOT NULL; UNIQUE (составной); FK → project, ON DELETE CASCADE |
+| `url` | varchar(500) | да |  | Адрес http или https получателя | NOT NULL; UNIQUE (составной); CHECK ck_webhook_url_http |
+| `secret` | varchar(64) | да |  | Секрет подписи HMAC-SHA256. Хранится открыто, потому что им подписывается каждое событие | NOT NULL |
+| `created_at` | timestamptz | да | `now()` | Момент создания подписки | NOT NULL |
+
+Ограничения и правила, которые они защищают:
+
+| Ограничение | Вид | Определение | Правило предметной области |
+|---|---|---|---|
+| `webhook_pkey` | PRIMARY KEY | PRIMARY KEY (id) | Подписка однозначно определяется идентификатором |
+| `uq_webhook_project_url` | UNIQUE | UNIQUE (project_id, url) | Один адрес подписан на проект один раз |
+| `webhook_project_id_fkey` | FOREIGN KEY | FOREIGN KEY (project_id) REFERENCES project(id) ON DELETE CASCADE | Подписки удаляются вместе с проектом. CASCADE |
+| `ck_webhook_url_http` | CHECK | CHECK (((url)::text ~ '^https?://'::text)) | Получатель доступен по http или https |
 
 ## alembic_version
 
