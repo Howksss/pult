@@ -64,6 +64,24 @@ npm run lint && npm run format:check
 
 Тесты на Postgres (`test_pg_*`) идут, только если задан `TEST_DATABASE_URL`, иначе пропускаются. В CI они идут всегда. В VS Code те же команды есть в задачах (`.vscode/tasks.json`). Все хуки по всем файлам: `pre-commit run --all-files`.
 
+## Интерфейс
+
+| Экран | Адрес | Кто |
+|---|---|---|
+| Вход и регистрация | `/` | все |
+| Доска проекта со статусами блоков | `/?project=1#/` | все |
+| Панель блока: проверки, связи, область агента, задача по блоку | `#/blocks/{id}` | все, настройка — владелец |
+| Задачи с фильтрами | `#/tasks` | все |
+| Карточка задачи с маршрутом согласования | `#/tasks/{id}` | все, шаги — по маршруту |
+| Отчёт по задачам за период | `#/report` | владелец, разработчик |
+| Участники | кнопка в шапке доски | все, правка — владелец |
+
+Способ сборки — код на React поверх API v1 ([ADR 006](docs/adr/006_interface_approach.md)). Перечень экранов с операциями API — [ui_spec.md](docs/module7/ui_spec.md), прототип — [docs/module7/prototype](docs/module7/prototype/README.md), автоматизация задач — [docs/module7/automation](docs/module7/automation/README.md).
+
+Среды: локально `http://localhost:5173` (Vite проксирует `/api` на `http://localhost:8000`), рабочий сервер `https://pultops.ru`.
+
+Доступ: вход по email и паролю. Локально после `alembic -x seed=demo upgrade head` есть три пользователя с паролем `pult-demo-2026`: `owner@example.com` (владелец), `dev@example.com` (разработчик), `client@example.com` (заказчик). На рабочем сервере учётную запись и роль в проекте выдаёт владелец через «Участники». Интеграции ходят с ключом `X-API-Key` ([docs/api](docs/api/README.md)).
+
 ## Документация
 
 - процессы As-Is и To-Be: [описание](docs/bpmn/README.md), [as_is.bpmn](docs/bpmn/as_is.bpmn) / [png](docs/bpmn/as_is.png), [to_be.bpmn](docs/bpmn/to_be.bpmn) / [png](docs/bpmn/to_be.png)
@@ -73,7 +91,8 @@ npm run lint && npm run format:check
 - API: [docs/api](docs/api/README.md)
 - ветки, коммиты и PR: [branching.md](docs/process/branching.md), [ретроспектива](docs/process/retrospective.md)
 - качество и тесты: [docs/quality](docs/quality/README.md), [модуль 4](docs/module4/README.md)
-- интерфейс, low-code, деплой, мониторинг, безопасность: [ui](docs/ui/README.md), [lowcode](docs/lowcode/README.md), [deploy](docs/deploy/README.md), [ops](docs/ops/monitoring.md), [security](docs/security/threat-model.md)
+- интерфейс и автоматизация: [сценарии](docs/requirements/user_scenarios.md), [модуль 7](docs/module7/README.md), [визуальный язык](docs/ui/README.md), [low-code](docs/lowcode/README.md), [ADR 006](docs/adr/006_interface_approach.md)
+- деплой, мониторинг, безопасность: [deploy](docs/deploy/README.md), [ops](docs/ops/monitoring.md), [security](docs/security/threat-model.md)
 
 ```
 backend/     FastAPI, миграции, тесты

@@ -64,19 +64,36 @@ curl -s -H "X-API-Key: $KEY" -H "Content-Type: application/json"   -d '{"source_
 # заменить область агента блока целиком, повтор даёт то же состояние
 curl -s -X PUT -H "X-API-Key: $KEY" -H "Content-Type: application/json"   -d '[{"path_glob": "bots/", "access": "write"}, {"path_glob": "docs/*.md"}]' $PULT/api/v1/blocks/8/scopes
 
+# поставить задачу на блок; повтор с тем же ключом вернёт 200 и ту же задачу
+curl -s -H "X-API-Key: $KEY" -H "Content-Type: application/json" -H "Idempotency-Key: $(uuidgen)" \
+  -d '{"title": "Автозаказ упал"}' $PULT/api/v1/blocks/3/tasks
+
+# согласовать задачу и назначить исполнителя и проверяющего (владелец)
+curl -s -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
+  -d '{"to": "running", "assignee_id": 2, "reviewer_id": 1}' $PULT/api/v1/tasks/5/transitions
+
+# отчёт по задачам за ноябрь
+curl -s -H "X-API-Key: $KEY" "$PULT/api/v1/projects/1/task-report?date_from=2026-11-01&date_to=2026-11-30"
+
+# подписать адрес на события задач; секрет подписи показывается один раз
+curl -s -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
+  -d '{"url": "https://n8n.example.com/webhook/pult"}' $PULT/api/v1/projects/1/webhooks
+
 # результат проверки от probe; повтор той же пачки вернёт accepted 0, duplicates 1
 curl -s -H "X-Probe-Token: demo-probe-token" -H "Content-Type: application/json"   -d '{"results": [{"health_check_id": 10, "status": "ok", "checked_at": "2026-11-25T08:00:00Z"}]}'   $PULT/api/v1/probe/results
 ```
 
 ## Списки: фильтры и пагинация
 
-У списков параметры `limit` (1–500, по умолчанию 100) и `offset`. Общее число элементов с учётом фильтров — в заголовке `X-Total-Count`. Фильтры — в параметрах запроса: `role` у проектов и участников, `kind`, `status`, `q` у блоков, `block_id` у связей, `access` у области, `status`, `since`, `until` у истории результатов.
+У списков параметры `limit` (1–500, по умолчанию 100) и `offset`. Общее число элементов с учётом фильтров — в заголовке `X-Total-Count`. Фильтры — в параметрах запроса: `role` у проектов и участников, `kind`, `status`, `q` у блоков, `block_id` у связей, `access` у области, `status`, `since`, `until` у истории результатов, `status`, `block_id`, `author_id`, `assignee_id`, `reviewer_id`, `created_from`, `created_to` у задач.
 
 ## Идемпотентность
 
 - `GET`, `PUT`, `DELETE` идемпотентны: `PUT /blocks/{id}/scopes` заменяет область целиком, повтор даёт то же состояние.
 - Повтор `POST` не создаёт дубликат: имя блока в проекте, связь между теми же блоками, путь в области, участник, второй проект на тот же репозиторий у пользователя — 409.
 - Повтор пачки probe (обрыв связи, повторная отправка) не записывает результаты второй раз: результат однозначно задают проверка и момент `checked_at`.
+- Задача на блок ставится с заголовком `Idempotency-Key`: клиент создаёт ключ один раз и повторяет его при повторной отправке. Повтор возвращает ту же задачу с кодом 200, событие о ней второй раз не создаётся.
+- Событие webhook может прийти дважды (повтор после отказа получателя), получатель отбрасывает повтор по `id` события ([автоматизация](../module7/automation/README.md)).
 
 ## Коллекция Bruno
 
