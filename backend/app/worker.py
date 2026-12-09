@@ -20,6 +20,7 @@ from app.models import Block, CheckResult, CheckStatus, HealthCheck, Project
 from app.services.checks import PULL_METHODS, Guard, Outcome, run_check
 from app.services.graph_status import as_utc
 from app.services.results import NewResult, notify, record_results
+from app.services.webhooks import deliver_due
 
 TICK_SEC = 5
 PARALLEL_CHECKS = 8
@@ -110,19 +111,30 @@ def run_due(
     return len(due)
 
 
+def deliver_events(
+    factory: sessionmaker[Session], client: httpx.Client, notifier: TelegramNotifier, guard: Guard
+) -> int:
+    with factory() as session:
+        return deliver_due(session, client, notifier, guard)
+
+
 def main(sleep: Callable[[float], None] = time.sleep) -> None:
     configure_logging()
     settings = get_settings()
     factory = sessionmaker(bind=get_engine(), expire_on_commit=False)
     notifier = TelegramNotifier(settings.telegram_bot_token, settings.telegram_chat_id)
     headers = {"User-Agent": f"Pult/{__version__} health check"}
-    runner = partial(run_check, guard=Guard(allow_private=settings.allow_private_targets))
+    guard = Guard(allow_private=settings.allow_private_targets)
+    runner = partial(run_check, guard=guard)
     with httpx.Client(headers=headers) as client:
         while True:
             try:
                 count = run_due(factory, client, notifier, runner=runner)
                 if count:
                     logger.info("checks done", extra={"fields": {"count": count}})
+                sent = deliver_events(factory, client, notifier, guard)
+                if sent:
+                    logger.info("task events handled", extra={"fields": {"count": sent}})
             except (SQLAlchemyError, OSError, httpx.HTTPError):
                 logger.exception("worker tick failed")
             sleep(TICK_SEC)
