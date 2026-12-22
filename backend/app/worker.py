@@ -129,7 +129,7 @@ def main(sleep: Callable[[float], None] = time.sleep) -> None:
     with httpx.Client(headers=headers) as client:
         while True:
             try:
-                count = run_due(factory, client, notifier, runner=runner)
+                count = run_due(factory, client, notifier, runner=runner) if settings.worker_run_checks else 0
                 if count:
                     logger.info("checks done", extra={"fields": {"count": count}})
                 sent = deliver_events(factory, client, notifier, guard)

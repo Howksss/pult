@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     telegram_bot_token: str = ""
     telegram_chat_id: str = ""
     allow_private_targets: bool = False
+    worker_run_checks: bool = True
     cookie_secure: bool = True
     allow_signup: bool = True
 
