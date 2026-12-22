@@ -125,7 +125,7 @@ FROM health_check AS hc
 WHERE hc.name = 'POS отвечает';
 
 INSERT INTO agent_task (block_id, author_id, title, status, finished_at)
-SELECT b.id, u.id, 'POS-система не отвечает, план не рассчитан', 'awaiting_review', NULL
+SELECT b.id, u.id, 'POS-система не отвечает, план не рассчитан', 'new', NULL
 FROM block AS b
 CROSS JOIN app_user AS u
 WHERE b.name = 'POS-система' AND u.email = 'client@example.com';

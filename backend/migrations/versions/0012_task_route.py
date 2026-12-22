@@ -9,7 +9,18 @@ down_revision: str | None = "0011"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
+OLD_STATUS_COMMENT = (
+    "new — поставлена; running — агент работает; awaiting_review — pull request ждёт ревью; "
+    "approved — изменения одобрены; rejected — отклонены; deployed — выкачены; failed — агент не справился"
+)
+
 COMMENTS = [
+    (
+        "TYPE task_status",
+        "new — поставлена и ждёт согласования владельцем; running — в работе у исполнителя; "
+        "awaiting_review — правка ждёт проверяющего; approved — принята; rejected — отклонена владельцем; "
+        "deployed — выкачена; failed — не выполнена",
+    ),
     ("COLUMN agent_task.description", "Подробности задачи от автора, если одной строки заголовка мало"),
     (
         "COLUMN agent_task.assignee_id",
@@ -179,6 +190,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.execute(f"COMMENT ON TYPE task_status IS {quote(OLD_STATUS_COMMENT)}")
     op.drop_table("webhook")
     op.drop_index("ix_task_event_undelivered", table_name="task_event")
     op.drop_index("ix_task_event_task_id", table_name="task_event")
