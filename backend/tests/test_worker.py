@@ -127,6 +127,26 @@ def test_nothing_due_does_nothing(db):
         assert worker.run_due(db, client, FakeNotifier(), now=NOW) == 0
 
 
+def test_main_skips_checks_when_turned_off(monkeypatch):
+    checks: list[str] = []
+    deliveries: list[str] = []
+
+    def fake_sleep(seconds: float) -> None:
+        raise SystemExit
+
+    monkeypatch.setenv("WORKER_RUN_CHECKS", "false")
+    worker.get_settings.cache_clear()
+    monkeypatch.setattr(worker, "run_due", lambda *args, **kwargs: checks.append("tick") or 0)
+    monkeypatch.setattr(worker, "deliver_events", lambda *args, **kwargs: deliveries.append("tick") or 0)
+    try:
+        with pytest.raises(SystemExit):
+            worker.main(sleep=fake_sleep)
+    finally:
+        worker.get_settings.cache_clear()
+    assert checks == []
+    assert deliveries == ["tick"]
+
+
 def test_main_keeps_running_after_a_failed_tick(monkeypatch):
     calls: list[str] = []
 

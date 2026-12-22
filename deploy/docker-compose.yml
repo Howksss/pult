@@ -8,6 +8,7 @@ x-backend: &backend
     CORS_ORIGINS: '["http://localhost:8080"]'
     TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
     TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+    WORKER_RUN_CHECKS: ${WORKER_RUN_CHECKS:-true}
 
 services:
   db:
