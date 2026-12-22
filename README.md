@@ -82,6 +82,18 @@ npm run lint && npm run format:check
 
 Доступ: вход по email и паролю. Локально после `alembic -x seed=demo upgrade head` есть три пользователя с паролем `pult-demo-2026`: `owner@example.com` (владелец), `dev@example.com` (разработчик), `client@example.com` (заказчик). На рабочем сервере учётную запись и роль в проекте выдаёт владелец через «Участники». Интеграции ходят с ключом `X-API-Key` ([docs/api](docs/api/README.md)).
 
+## Контейнеры и конвейер
+
+Запуск в контейнерах и проверка — [docs/module8/deployment_instruction.md](docs/module8/deployment_instruction.md): `cp deploy/.env.example deploy/.env`, задать `POSTGRES_PASSWORD`, `docker compose -f deploy/docker-compose.yml up -d --build`, `deploy/smoke.sh`.
+
+Конвейер — GitHub Actions, [.github/workflows/ci.yml](.github/workflows/ci.yml). На каждый pull request и push в main:
+
+1. `backend`, `frontend` — сборка, статический анализ (ruff, mypy, pylint, eslint, prettier, tsc), тесты с порогом покрытия;
+2. `database` — миграции, откат, резервная копия и восстановление; `security` — аудит зависимостей; `hooks` — pre-commit и lint контракта; `commits` — commitlint;
+3. `images` — только после успеха `backend`, `frontend`, `database`, `security` и `hooks`: сборка образов, подъём compose, smoke-тест; на push в main публикация в `ghcr.io/howksss/pult-backend` и `pult-frontend` с тегами `sha-<коммит>` и `main`.
+
+Токен реестра — встроенный `GITHUB_TOKEN`, в файле конвейера его нет. Слияние в main закрыто правилом: только через pull request с зелёными обязательными проверками.
+
 ## Документация
 
 - процессы As-Is и To-Be: [описание](docs/bpmn/README.md), [as_is.bpmn](docs/bpmn/as_is.bpmn) / [png](docs/bpmn/as_is.png), [to_be.bpmn](docs/bpmn/to_be.bpmn) / [png](docs/bpmn/to_be.png)
