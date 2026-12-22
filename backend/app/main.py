@@ -2,7 +2,20 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
-from app.api import api_keys, auth, checks, graph, health, probe, problems, projects, scopes
+from app.api import (
+    api_keys,
+    auth,
+    checks,
+    graph,
+    health,
+    probe,
+    problems,
+    projects,
+    scopes,
+    task_report,
+    tasks,
+    webhooks,
+)
 from app.core import observability
 from app.core.config import get_settings
 
@@ -26,3 +39,6 @@ app.include_router(graph.router)
 app.include_router(checks.router)
 app.include_router(scopes.router)
 app.include_router(probe.router)
+app.include_router(tasks.router)
+app.include_router(task_report.router)
+app.include_router(webhooks.router)

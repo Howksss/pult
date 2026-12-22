@@ -8,3 +8,5 @@
 | [002](002_agent_changes_via_pull_request.md) | Агент меняет систему клиента только через pull request | принято |
 | [003](003_llm_provider.md) | Claude API с собственными инструментами для агента | принято |
 | [004](004_migration_tool.md) | Alembic как инструмент миграций схемы | принято |
+| [005](005_api_style.md) | REST как базовый стиль API | принято |
+| [006](006_interface_approach.md) | Интерфейс — код на React поверх API v1 | принято |

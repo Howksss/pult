@@ -2,7 +2,19 @@ import enum
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import CHAR, CheckConstraint, DateTime, Enum, ForeignKey, Index, String, func, text
+from sqlalchemy import (
+    CHAR,
+    CheckConstraint,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Index,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, CreatedAtMixin, JsonDocument, pg_check
@@ -46,6 +58,16 @@ class AgentTask(CreatedAtMixin, Base):
         CheckConstraint(
             "finished_at IS NULL OR finished_at >= created_at", name="ck_agent_task_finished_after_created"
         ),
+        CheckConstraint(
+            "assignee_id IS NULL OR reviewer_id IS NULL OR assignee_id <> reviewer_id",
+            name="ck_agent_task_reviewer_not_assignee",
+        ),
+        CheckConstraint(
+            "status NOT IN ('running', 'awaiting_review') "
+            "OR (assignee_id IS NOT NULL AND reviewer_id IS NOT NULL)",
+            name="ck_agent_task_assigned_in_work",
+        ),
+        UniqueConstraint("author_id", "idempotency_key", name="uq_agent_task_author_key"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -54,6 +76,36 @@ class AgentTask(CreatedAtMixin, Base):
     title: Mapped[str] = mapped_column(String(200))
     status: Mapped[TaskStatus] = mapped_column(Enum(TaskStatus, name="task_status"), default=TaskStatus.new)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    description: Mapped[str | None] = mapped_column(Text)
+    assignee_id: Mapped[int | None] = mapped_column(ForeignKey("app_user.id", ondelete="RESTRICT"))
+    reviewer_id: Mapped[int | None] = mapped_column(ForeignKey("app_user.id", ondelete="RESTRICT"))
+    idempotency_key: Mapped[str | None] = mapped_column(String(64))
+
+
+class TaskEvent(CreatedAtMixin, Base):
+    __tablename__ = "task_event"
+    __table_args__ = (
+        CheckConstraint(
+            "from_status IS NULL OR from_status <> to_status", name="ck_task_event_status_changes"
+        ),
+        CheckConstraint("attempts >= 0", name="ck_task_event_attempts_not_negative"),
+        Index(
+            "ix_task_event_undelivered",
+            "next_attempt_at",
+            postgresql_where=text("delivered_at IS NULL"),
+            sqlite_where=text("delivered_at IS NULL"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    task_id: Mapped[int] = mapped_column(ForeignKey("agent_task.id", ondelete="CASCADE"), index=True)
+    actor_id: Mapped[int] = mapped_column(ForeignKey("app_user.id", ondelete="RESTRICT"))
+    from_status: Mapped[TaskStatus | None] = mapped_column(Enum(TaskStatus, name="task_status"))
+    to_status: Mapped[TaskStatus] = mapped_column(Enum(TaskStatus, name="task_status"))
+    comment: Mapped[str | None] = mapped_column(Text)
+    attempts: Mapped[int] = mapped_column(default=0, server_default="0")
+    next_attempt_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class TaskMessage(CreatedAtMixin, Base):

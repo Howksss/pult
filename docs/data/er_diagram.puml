@@ -9,7 +9,7 @@ skinparam class {
   HeaderBackgroundColor #E8EEF7
 }
 
-title Pult — модель данных (ER), схема 0011
+title Pult — модель данных (ER), схема 0012
 
 entity app_user {
   * id : integer <<PK>>
@@ -121,6 +121,33 @@ entity agent_task {
   * status : task_status
   finished_at : timestamptz
   * created_at : timestamptz
+  description : text
+  assignee_id : integer <<FK>>
+  reviewer_id : integer <<FK>>
+  idempotency_key : varchar(64)
+}
+
+entity task_event {
+  * id : integer <<PK>>
+  --
+  * task_id : integer <<FK>>
+  * actor_id : integer <<FK>>
+  from_status : task_status
+  * to_status : task_status
+  comment : text
+  * attempts : integer
+  * next_attempt_at : timestamptz
+  delivered_at : timestamptz
+  * created_at : timestamptz
+}
+
+entity webhook {
+  * id : integer <<PK>>
+  --
+  * project_id : integer <<FK>>
+  * url : varchar(500)
+  * secret : varchar(64)
+  * created_at : timestamptz
 }
 
 entity task_message {
@@ -177,6 +204,11 @@ block ||--o{ health_check
 health_check ||--o{ check_result
 block ||--o{ agent_task
 app_user ||--o{ agent_task : "автор"
+app_user |o--o{ agent_task : "исполнитель"
+app_user |o--o{ agent_task : "проверяющий"
+agent_task ||--o{ task_event
+app_user ||--o{ task_event : "кто перевёл"
+project ||--o{ webhook
 agent_task ||--o{ task_message
 agent_task ||--o| change_request
 app_user |o--o{ change_request : "ревьюер"

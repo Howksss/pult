@@ -17,10 +17,12 @@ ORDER = [
     "health_check",
     "check_result",
     "agent_task",
+    "task_event",
     "task_message",
     "change_request",
     "deployment",
     "audit_event",
+    "webhook",
     "alembic_version",
 ]
 ON_DELETE = {"a": "NO ACTION", "r": "RESTRICT", "c": "CASCADE", "n": "SET NULL", "d": "SET DEFAULT"}

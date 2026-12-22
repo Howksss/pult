@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Pult API
-  version: 1.1.0
+  version: 1.2.0
   license:
     name: MIT
     identifier: MIT
@@ -33,6 +33,8 @@ tags:
     description: Проекты и участники
   - name: auth
     description: Вход, выход и API-ключи
+  - name: tasks
+    description: Задачи на блок, маршрут согласования, отчёт и подписки на события
 paths:
   /api/health:
     get:
@@ -1312,6 +1314,403 @@ paths:
           $ref: "#/components/responses/ValidationError"
         "500":
           $ref: "#/components/responses/InternalError"
+  /api/v1/blocks/{block_id}/tasks:
+    post:
+      tags: [tasks]
+      operationId: createTask
+      security:
+        - userSession: []
+        - apiKey: []
+      summary: Поставить задачу на блок
+      description: |
+        Любой участник проекта. Задача создаётся в статусе `new` и ждёт согласования владельцем.
+        Заголовок `Idempotency-Key` обязателен: клиент создаёт его один раз на задачу и повторяет при повторной отправке.
+        Повтор с тем же ключом не создаёт вторую задачу и возвращает первую с кодом 200. Тот же ключ с другим заголовком задачи — 409.
+      parameters:
+        - $ref: "#/components/parameters/BlockId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskCreate"
+      responses:
+        "200":
+          description: Повтор с тем же ключом, задача уже поставлена
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskDetail"
+        "201":
+          description: Задача поставлена
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/projects/{project_id}/tasks:
+    get:
+      tags: [tasks]
+      operationId: listTasks
+      security:
+        - userSession: []
+        - apiKey: []
+      summary: Задачи проекта с фильтрами
+      description: Новые сверху. В каждой задаче — переходы, доступные текущему пользователю
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+        - name: status
+          in: query
+          required: false
+          description: Только задачи в этом статусе
+          schema:
+            $ref: "#/components/schemas/TaskStatus"
+        - name: block_id
+          in: query
+          required: false
+          description: Только задачи этого блока
+          schema:
+            type: integer
+            minimum: 1
+        - name: author_id
+          in: query
+          required: false
+          description: Только задачи, поставленные этим пользователем
+          schema:
+            type: integer
+            minimum: 1
+        - name: assignee_id
+          in: query
+          required: false
+          description: Только задачи этого исполнителя
+          schema:
+            type: integer
+            minimum: 1
+        - name: reviewer_id
+          in: query
+          required: false
+          description: Только задачи этого проверяющего
+          schema:
+            type: integer
+            minimum: 1
+        - name: created_from
+          in: query
+          required: false
+          description: Поставлены не раньше этой даты
+          schema:
+            type: string
+            format: date
+        - name: created_to
+          in: query
+          required: false
+          description: Поставлены не позже этой даты, включительно
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: Задачи
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Task"
+          headers:
+            X-Total-Count:
+              $ref: "#/components/headers/TotalCount"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/tasks/{task_id}:
+    get:
+      tags: [tasks]
+      operationId: getTask
+      security:
+        - userSession: []
+        - apiKey: []
+      summary: Задача с историей переходов
+      parameters:
+        - $ref: "#/components/parameters/TaskId"
+      responses:
+        "200":
+          description: Задача
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskDetail"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/tasks/{task_id}/transitions:
+    post:
+      tags: [tasks]
+      operationId: moveTask
+      security:
+        - userSession: []
+        - apiKey: []
+      summary: Перевести задачу на следующий шаг маршрута
+      description: |
+        Маршрут и кто делает каждый шаг:
+
+        | Из | В | Кто | Обязательные поля |
+        |---|---|---|---|
+        | `new` | `running` | владелец: согласовать и назначить | `assignee_id`, `reviewer_id` |
+        | `new` | `rejected` | владелец: отклонить | `comment` |
+        | `running` | `awaiting_review` | исполнитель: отправить на проверку | `branch_name`, `pr_number` |
+        | `awaiting_review` | `approved` | проверяющий: принять | — |
+        | `awaiting_review` | `running` | проверяющий: вернуть на доработку | `comment` |
+
+        Исполнитель и проверяющий — разные участники с ролью владельца или разработчика.
+        Перехода нет в маршруте — 409, шаг делает не тот участник — 403, не хватает полей — 422.
+        Каждый переход записывается в историю и уходит событием `taskStatusChanged` подписчикам проекта и в Telegram.
+        Если переход не прошёл, событие не создаётся.
+      parameters:
+        - $ref: "#/components/parameters/TaskId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskTransition"
+            examples:
+              approve:
+                summary: Согласовать и назначить
+                value:
+                  to: running
+                  assignee_id: 2
+                  reviewer_id: 1
+              review:
+                summary: Отправить на проверку
+                value:
+                  to: awaiting_review
+                  branch_name: fix/pos-timeout
+                  pr_number: 42
+              return:
+                summary: Вернуть на доработку
+                value:
+                  to: running
+                  comment: Нет теста на пустой ответ POS
+      responses:
+        "200":
+          description: Задача на новом шаге
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/projects/{project_id}/task-report:
+    get:
+      tags: [tasks]
+      operationId: taskReport
+      security:
+        - userSession: []
+        - apiKey: []
+      summary: Отчёт по задачам за период (владелец и разработчик)
+      description: |
+        Берутся задачи, поставленные с `date_from` по `date_to` включительно (даты по UTC). Без дат — последние 30 дней.
+        Период не длиннее 366 дней.
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - name: date_from
+          in: query
+          required: false
+          description: Первый день периода
+          schema:
+            type: string
+            format: date
+        - name: date_to
+          in: query
+          required: false
+          description: Последний день периода
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: Отчёт
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskReport"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/projects/{project_id}/webhooks:
+    get:
+      tags: [tasks]
+      operationId: listWebhooks
+      security:
+        - userSession: []
+        - apiKey: []
+      summary: Подписки проекта на события (только владелец)
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      responses:
+        "200":
+          description: Подписки
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Webhook"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    post:
+      tags: [tasks]
+      operationId: createWebhook
+      security:
+        - userSession: []
+        - apiKey: []
+      summary: Подписать адрес на события проекта (только владелец)
+      description: |
+        Секрет подписи показывается один раз. Получатель проверяет заголовок `X-Pult-Signature`:
+        `sha256=` и HMAC-SHA256 от строки `<X-Pult-Timestamp>.<тело запроса>` на этом секрете.
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WebhookCreate"
+      responses:
+        "201":
+          description: Подписка создана
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookCreated"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/webhooks/{webhook_id}:
+    delete:
+      tags: [tasks]
+      operationId: deleteWebhook
+      security:
+        - userSession: []
+        - apiKey: []
+      summary: Удалить подписку (только владелец)
+      parameters:
+        - $ref: "#/components/parameters/WebhookId"
+      responses:
+        "204":
+          description: Подписка удалена
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "500":
+          $ref: "#/components/responses/InternalError"
+webhooks:
+  taskStatusChanged:
+    post:
+      tags: [tasks]
+      operationId: taskStatusChanged
+      security: []
+      summary: Событие о смене статуса задачи
+      description: |
+        Pult отправляет событие на адрес каждой подписки проекта после того, как переход записан в базу.
+        Подпись: заголовок `X-Pult-Signature` — `sha256=` и HMAC-SHA256 от строки `<X-Pult-Timestamp>.<тело>` на секрете подписки.
+        Получатель отвечает кодом 2xx не дольше чем за 5 с. Иначе Pult повторяет доставку с растущей паузой, до 6 попыток,
+        поэтому одно событие может прийти дважды: получатель отбрасывает повтор по `id` события.
+      parameters:
+        - name: X-Pult-Event
+          in: header
+          required: true
+          schema:
+            type: string
+            const: task.status_changed
+        - name: X-Pult-Timestamp
+          in: header
+          required: true
+          description: Момент отправки, секунды Unix. Получатель отклоняет запросы старше 5 минут
+          schema:
+            type: integer
+        - name: X-Pult-Signature
+          in: header
+          required: true
+          schema:
+            type: string
+            pattern: "^sha256=[0-9a-f]{64}$"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskStatusChanged"
+      responses:
+        "200":
+          description: Событие принято
 components:
   securitySchemes:
     userSession:
@@ -1378,6 +1777,30 @@ components:
       schema:
         type: integer
         minimum: 1
+    TaskId:
+      name: task_id
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+    WebhookId:
+      name: webhook_id
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Ключ повтора, один на задачу. Повтор запроса с тем же ключом не создаёт дубликат
+      schema:
+        type: string
+        minLength: 8
+        maxLength: 64
+        pattern: "^[A-Za-z0-9_-]+$"
     Limit:
       name: limit
       in: query
@@ -2185,3 +2608,336 @@ components:
           expires_at: "2027-02-22T08:00:00Z"
           last_used_at:
           key: pult_Xb3kQ9zR2m-example-key-shown-once
+    TaskStatus:
+      type: string
+      enum: [new, running, awaiting_review, approved, rejected, deployed, failed]
+      description: |
+        new — поставлена и ждёт согласования, running — в работе у исполнителя, awaiting_review — на проверке,
+        approved — принята, rejected — отклонена владельцем. deployed и failed — результат выкатки, появятся вместе с CI/CD
+    UserRef:
+      type: object
+      required: [id, full_name]
+      properties:
+        id:
+          type: integer
+        full_name:
+          type: string
+    ChangeRequestRef:
+      type: object
+      required: [branch_name, pr_number, status]
+      properties:
+        branch_name:
+          type: string
+        pr_number:
+          type: integer
+        status:
+          type: string
+          enum: [open, approved, changes_requested, merged, closed]
+    TaskCreate:
+      type: object
+      required: [title]
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Что случилось или что нужно сделать, одной строкой
+        description:
+          type: [string, "null"]
+          maxLength: 4000
+          description: Подробности, если нужны
+      examples:
+        - title: POS-система не отвечает, план не рассчитан
+          description: С утра в плане пустые строки по трём пекарням
+    Task:
+      type: object
+      required:
+        [id, project_id, block_id, block_name, title, description, status, author, assignee, reviewer,
+         change_request, created_at, finished_at, allowed_transitions]
+      properties:
+        id:
+          type: integer
+        project_id:
+          type: integer
+        block_id:
+          type: integer
+        block_name:
+          type: string
+        title:
+          type: string
+        description:
+          type: [string, "null"]
+        status:
+          $ref: "#/components/schemas/TaskStatus"
+        author:
+          $ref: "#/components/schemas/UserRef"
+        assignee:
+          oneOf:
+            - $ref: "#/components/schemas/UserRef"
+            - type: "null"
+        reviewer:
+          oneOf:
+            - $ref: "#/components/schemas/UserRef"
+            - type: "null"
+        change_request:
+          oneOf:
+            - $ref: "#/components/schemas/ChangeRequestRef"
+            - type: "null"
+        created_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: [string, "null"]
+          format: date-time
+          description: Когда задачу приняли или отклонили
+        allowed_transitions:
+          type: array
+          items:
+            $ref: "#/components/schemas/TaskStatus"
+          description: Статусы, в которые текущий пользователь может перевести задачу. По ним интерфейс показывает кнопки
+      examples:
+        - id: 12
+          project_id: 1
+          block_id: 5
+          block_name: POS-система
+          title: POS-система не отвечает, план не рассчитан
+          description: С утра в плане пустые строки по трём пекарням
+          status: running
+          author:
+            id: 3
+            full_name: Управляющий сети
+          assignee:
+            id: 2
+            full_name: Разработчик
+          reviewer:
+            id: 1
+            full_name: Владелец проекта
+          change_request:
+          created_at: "2026-12-09T03:10:00Z"
+          finished_at:
+          allowed_transitions: []
+    TaskEvent:
+      type: object
+      required: [id, at, actor, from_status, to_status, comment]
+      properties:
+        id:
+          type: integer
+        at:
+          type: string
+          format: date-time
+        actor:
+          $ref: "#/components/schemas/UserRef"
+        from_status:
+          oneOf:
+            - $ref: "#/components/schemas/TaskStatus"
+            - type: "null"
+          description: null у события постановки задачи
+        to_status:
+          $ref: "#/components/schemas/TaskStatus"
+        comment:
+          type: [string, "null"]
+    TaskDetail:
+      allOf:
+        - $ref: "#/components/schemas/Task"
+        - type: object
+          required: [events]
+          properties:
+            events:
+              type: array
+              items:
+                $ref: "#/components/schemas/TaskEvent"
+              description: История переходов, старые сверху
+    TaskTransition:
+      type: object
+      required: [to]
+      additionalProperties: false
+      properties:
+        to:
+          $ref: "#/components/schemas/TaskStatus"
+        comment:
+          type: [string, "null"]
+          maxLength: 1000
+          description: Причина отказа или возврата
+        assignee_id:
+          type: [integer, "null"]
+          minimum: 1
+          description: Исполнитель — при согласовании
+        reviewer_id:
+          type: [integer, "null"]
+          minimum: 1
+          description: Проверяющий — при согласовании, не тот же, что исполнитель
+        branch_name:
+          type: [string, "null"]
+          minLength: 1
+          maxLength: 200
+          description: Ветка с правкой — при отправке на проверку
+        pr_number:
+          type: [integer, "null"]
+          minimum: 1
+          description: Номер pull request — при отправке на проверку
+    ReportStatusCount:
+      type: object
+      required: [status, count]
+      properties:
+        status:
+          $ref: "#/components/schemas/TaskStatus"
+        count:
+          type: integer
+    ReportBlock:
+      type: object
+      required: [block_id, block_name, submitted, approved]
+      properties:
+        block_id:
+          type: integer
+        block_name:
+          type: string
+        submitted:
+          type: integer
+        approved:
+          type: integer
+    ReportAssignee:
+      type: object
+      required: [user, assigned, approved, returned]
+      properties:
+        user:
+          $ref: "#/components/schemas/UserRef"
+        assigned:
+          type: integer
+          description: Сколько задач назначено
+        approved:
+          type: integer
+          description: Сколько из них принято
+        returned:
+          type: integer
+          description: Сколько раз задачи возвращали на доработку
+    TaskReport:
+      type: object
+      required:
+        [date_from, date_to, submitted, approved, rejected, open, returned, avg_hours_to_decision,
+         avg_hours_to_approve, by_status, by_block, by_assignee]
+      properties:
+        date_from:
+          type: string
+          format: date
+        date_to:
+          type: string
+          format: date
+        submitted:
+          type: integer
+          description: Поставлено задач за период
+        approved:
+          type: integer
+          description: Из них принято
+        rejected:
+          type: integer
+          description: Из них отклонено
+        open:
+          type: integer
+          description: Из них ещё не закрыто
+        returned:
+          type: integer
+          description: Сколько раз задачи возвращали на доработку
+        avg_hours_to_decision:
+          type: [number, "null"]
+          description: Среднее время от постановки до согласования или отказа, часы
+        avg_hours_to_approve:
+          type: [number, "null"]
+          description: Среднее время от постановки до принятия, часы
+        by_status:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReportStatusCount"
+        by_block:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReportBlock"
+        by_assignee:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReportAssignee"
+    Webhook:
+      type: object
+      required: [id, url, created_at]
+      properties:
+        id:
+          type: integer
+        url:
+          type: string
+          format: uri
+        created_at:
+          type: string
+          format: date-time
+    WebhookCreate:
+      type: object
+      required: [url]
+      additionalProperties: false
+      properties:
+        url:
+          type: string
+          format: uri
+          minLength: 8
+          maxLength: 500
+          description: Адрес http или https, на который Pult отправляет события
+      examples:
+        - url: https://n8n.example.com/webhook/pult
+    WebhookCreated:
+      allOf:
+        - $ref: "#/components/schemas/Webhook"
+        - type: object
+          required: [secret]
+          properties:
+            secret:
+              type: string
+              description: Секрет подписи. Показывается только в этом ответе
+    TaskStatusChanged:
+      type: object
+      required: [id, type, occurred_at, project_id, task, change]
+      properties:
+        id:
+          type: integer
+          description: Номер события. Получатель по нему отбрасывает повторную доставку
+        type:
+          type: string
+          const: task.status_changed
+        occurred_at:
+          type: string
+          format: date-time
+        project_id:
+          type: integer
+        task:
+          type: object
+          required: [id, title, block_id, block_name, status, assignee, reviewer]
+          properties:
+            id:
+              type: integer
+            title:
+              type: string
+            block_id:
+              type: integer
+            block_name:
+              type: string
+            status:
+              $ref: "#/components/schemas/TaskStatus"
+            assignee:
+              oneOf:
+                - $ref: "#/components/schemas/UserRef"
+                - type: "null"
+            reviewer:
+              oneOf:
+                - $ref: "#/components/schemas/UserRef"
+                - type: "null"
+        change:
+          type: object
+          required: [from_status, to_status, actor, comment]
+          properties:
+            from_status:
+              oneOf:
+                - $ref: "#/components/schemas/TaskStatus"
+                - type: "null"
+            to_status:
+              $ref: "#/components/schemas/TaskStatus"
+            actor:
+              $ref: "#/components/schemas/UserRef"
+            comment:
+              type: [string, "null"]

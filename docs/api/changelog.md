@@ -2,6 +2,18 @@
 
 Версия контракта — поле `info.version` в [openapi.yaml](openapi.yaml), правила версионирования — в [README](README.md#версионирование). Формат — [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/).
 
+## [1.2.0] — 2026-12-09
+
+Совместимые изменения: новые операции в `/api/v1`. Задача [#109](https://github.com/Howksss/pult/issues/109).
+
+### Добавлено
+
+- Задачи на блок: `POST /blocks/{block_id}/tasks` с обязательным заголовком `Idempotency-Key` (повтор с тем же ключом — 200 и та же задача, тот же ключ с другим текстом — 409), список `GET /projects/{project_id}/tasks` с фильтрами `status`, `block_id`, `author_id`, `assignee_id`, `reviewer_id`, `created_from`, `created_to`, задача с историей `GET /tasks/{task_id}`.
+- Маршрут согласования: `POST /tasks/{task_id}/transitions`. Шага нет в маршруте — 409, шаг делает не тот участник — 403, не хватает полей — 422 с `errors`. У задачи поле `allowed_transitions` — шаги, доступные текущему пользователю.
+- Отчёт за период `GET /projects/{project_id}/task-report` с параметрами `date_from`, `date_to` (владелец и разработчик).
+- Подписки на события: `GET`, `POST /projects/{project_id}/webhooks`, `DELETE /webhooks/{webhook_id}`. Событие `taskStatusChanged` описано в разделе `webhooks`: схема `TaskStatusChanged`, подпись HMAC-SHA256 в `X-Pult-Signature`.
+- Схемы `TaskStatus`, `Task`, `TaskDetail`, `TaskEvent`, `TaskCreate`, `TaskTransition`, `TaskReport`, `Webhook`, `WebhookCreate`, `WebhookCreated`, `UserRef`.
+
 ## [1.1.0] — 2026-11-25
 
 Совместимые изменения: всё новое добавлено в `/api/v1`, прежние запросы работают как раньше. Задача [#105](https://github.com/Howksss/pult/issues/105).

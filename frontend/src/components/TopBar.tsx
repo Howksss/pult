@@ -54,6 +54,8 @@ interface TopBarProps {
   onSwitchProject?: (projectId: number) => void;
   onMembers?: () => void;
   onLogout?: () => void;
+  screen?: "board" | "tasks" | "report";
+  showReport?: boolean;
 }
 
 export function TopBar({
@@ -69,6 +71,8 @@ export function TopBar({
   onSwitchProject,
   onMembers,
   onLogout,
+  screen,
+  showReport = false,
 }: TopBarProps) {
   const total = counts ? Object.values(counts).reduce((sum, value) => sum + value, 0) : 0;
   const ticks = counts
@@ -102,6 +106,21 @@ export function TopBar({
         </select>
       ) : (
         <span className="topbar__project">{projectName ?? `Проект ${projectId}`}</span>
+      )}
+      {screen && (
+        <nav className="topnav" aria-label="Разделы">
+          <a href="#/" aria-current={screen === "board" ? "page" : undefined}>
+            Доска
+          </a>
+          <a href="#/tasks" aria-current={screen === "tasks" ? "page" : undefined}>
+            Задачи
+          </a>
+          {showReport && (
+            <a href="#/report" aria-current={screen === "report" ? "page" : undefined}>
+              Отчёт
+            </a>
+          )}
+        </nav>
       )}
       {counts && summary && total > 0 && (
         <SystemStatus summary={summary} onShowBlock={onShowBlock} />

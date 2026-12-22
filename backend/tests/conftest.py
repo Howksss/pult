@@ -116,3 +116,26 @@ def pilot(db: sessionmaker[Session], tester) -> dict[str, int]:
             "pos_check": pos_check.id,
             "foreign_check": foreign_check.id,
         }
+
+
+class Member:
+    def __init__(self, db: sessionmaker[Session], project_id: int, email: str, role: MemberRole) -> None:
+        with db() as session:
+            user = AppUser(email=email, full_name=email.split("@")[0], password_hash="-")
+            session.add(user)
+            session.flush()
+            session.add(ProjectMember(project_id=project_id, user_id=user.id, role=role))
+            session.commit()
+            self.id = user.id
+            self.client = TestClient(app)
+            self.client.cookies.set("pult_session", open_session(session, user))
+
+
+@pytest.fixture
+def team(db, pilot, tester):
+    return {
+        "owner": tester,
+        "dev": Member(db, pilot["project"], "dev@example.com", MemberRole.developer),
+        "second": Member(db, pilot["project"], "second@example.com", MemberRole.developer),
+        "client": Member(db, pilot["project"], "client@example.com", MemberRole.client),
+    }
