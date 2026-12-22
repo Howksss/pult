@@ -5,6 +5,7 @@ from app.models.agent import (
     Deployment,
     DeployStatus,
     MessageRole,
+    TaskEvent,
     TaskMessage,
     TaskStatus,
 )
@@ -12,10 +13,12 @@ from app.models.audit import AuditEvent
 from app.models.base import Base
 from app.models.graph import Block, BlockKind, BlockLink, BlockScope, Project, ScopeAccess
 from app.models.health import CheckMethod, CheckResult, CheckStatus, HealthCheck
-from app.models.users import AppUser, MemberRole, ProjectMember, UserSession
+from app.models.users import ApiKey, AppUser, MemberRole, ProjectMember, UserSession
+from app.models.webhooks import Webhook
 
 __all__ = [
     "AgentTask",
+    "ApiKey",
     "AppUser",
     "AuditEvent",
     "Base",
@@ -36,7 +39,9 @@ __all__ = [
     "Project",
     "ProjectMember",
     "ScopeAccess",
+    "TaskEvent",
     "TaskMessage",
     "TaskStatus",
     "UserSession",
+    "Webhook",
 ]

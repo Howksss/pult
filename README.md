@@ -37,6 +37,7 @@ cd backend
 python -m venv .venv
 .venv/Scripts/activate        # Linux: source .venv/bin/activate
 pip install -r requirements-dev.txt
+alembic -x seed=demo upgrade head   # схема и демо-данные; вход owner@example.com / pult-demo-2026
 uvicorn app.main:app --reload
 curl http://localhost:8000/api/health
 
@@ -63,6 +64,24 @@ npm run lint && npm run format:check
 
 Тесты на Postgres (`test_pg_*`) идут, только если задан `TEST_DATABASE_URL`, иначе пропускаются. В CI они идут всегда. В VS Code те же команды есть в задачах (`.vscode/tasks.json`). Все хуки по всем файлам: `pre-commit run --all-files`.
 
+## Интерфейс
+
+| Экран | Адрес | Кто |
+|---|---|---|
+| Вход и регистрация | `/` | все |
+| Доска проекта со статусами блоков | `/?project=1#/` | все |
+| Панель блока: проверки, связи, область агента, задача по блоку | `#/blocks/{id}` | все, настройка — владелец |
+| Задачи с фильтрами | `#/tasks` | все |
+| Карточка задачи с маршрутом согласования | `#/tasks/{id}` | все, шаги — по маршруту |
+| Отчёт по задачам за период | `#/report` | владелец, разработчик |
+| Участники | кнопка в шапке доски | все, правка — владелец |
+
+Способ сборки — код на React поверх API v1 ([ADR 006](docs/adr/006_interface_approach.md)). Перечень экранов с операциями API — [ui_spec.md](docs/module7/ui_spec.md), прототип — [docs/module7/prototype](docs/module7/prototype/README.md), автоматизация задач — [docs/module7/automation](docs/module7/automation/README.md).
+
+Среды: локально `http://localhost:5173` (Vite проксирует `/api` на `http://localhost:8000`), рабочий сервер `https://pultops.ru`.
+
+Доступ: вход по email и паролю. Локально после `alembic -x seed=demo upgrade head` есть три пользователя с паролем `pult-demo-2026`: `owner@example.com` (владелец), `dev@example.com` (разработчик), `client@example.com` (заказчик). На рабочем сервере учётную запись и роль в проекте выдаёт владелец через «Участники». Интеграции ходят с ключом `X-API-Key` ([docs/api](docs/api/README.md)).
+
 ## Контейнеры и конвейер
 
 Запуск в контейнерах и проверка — [docs/module8/deployment_instruction.md](docs/module8/deployment_instruction.md): `cp deploy/.env.example deploy/.env`, задать `POSTGRES_PASSWORD`, `docker compose -f deploy/docker-compose.yml up -d --build`, `deploy/smoke.sh`.
@@ -80,11 +99,12 @@ npm run lint && npm run format:check
 - процессы As-Is и To-Be: [описание](docs/bpmn/README.md), [as_is.bpmn](docs/bpmn/as_is.bpmn) / [png](docs/bpmn/as_is.png), [to_be.bpmn](docs/bpmn/to_be.bpmn) / [png](docs/bpmn/to_be.png)
 - требования: [функциональные](docs/requirements/functional.md), [нефункциональные](docs/requirements/non_functional.md)
 - архитектура: [контекст C4](docs/architecture/context_diagram.puml) / [png](docs/architecture/context_diagram.png), [контейнеры C4](docs/architecture/container_diagram.puml) / [png](docs/architecture/container_diagram.png), [ADR](docs/adr)
-- данные: [ER-модель](docs/data/README.md) / [png](docs/data/er_diagram.png), [запросы](docs/data/queries.md), [бэкапы](docs/data/backup.md)
+- данные: [ER-модель](docs/data/README.md) / [png](docs/data/er_diagram.png), [запросы](docs/data/queries.md), [модуль 5](docs/module5/README.md): [словарь данных](docs/module5/data-dictionary.md), [транзакции](docs/module5/transactions_demo/README.md), [резервные копии](docs/module5/backup_instructions.md), [проверка восстановления](docs/module5/backup_check.md), [ADR 004 о миграциях](docs/adr/004_migration_tool.md)
 - API: [docs/api](docs/api/README.md)
 - ветки, коммиты и PR: [branching.md](docs/process/branching.md), [ретроспектива](docs/process/retrospective.md)
 - качество и тесты: [docs/quality](docs/quality/README.md), [модуль 4](docs/module4/README.md)
-- интерфейс, low-code, деплой, мониторинг, безопасность: [ui](docs/ui/README.md), [lowcode](docs/lowcode/README.md), [deploy](docs/deploy/README.md), [ops](docs/ops/monitoring.md), [security](docs/security/threat-model.md)
+- интерфейс и автоматизация: [сценарии](docs/requirements/user_scenarios.md), [модуль 7](docs/module7/README.md), [визуальный язык](docs/ui/README.md), [low-code](docs/lowcode/README.md), [ADR 006](docs/adr/006_interface_approach.md)
+- деплой, мониторинг, безопасность: [deploy](docs/deploy/README.md), [ops](docs/ops/monitoring.md), [security](docs/security/threat-model.md)
 
 ```
 backend/     FastAPI, миграции, тесты

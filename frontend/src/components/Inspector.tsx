@@ -1,4 +1,6 @@
 import type { Block, ChecksApi, Graph, ScopesApi } from "../api";
+import type { TasksApi } from "../tasks";
+import { BlockTasks } from "./BlockTasks";
 import { connections, KIND_LABELS, type Connection } from "../graph";
 import { STATUS_PRESENTATION } from "../status";
 import { ChecksPanel } from "./Checks";
@@ -60,6 +62,7 @@ interface InspectorProps {
   onClose: () => void;
   checksApi?: ChecksApi;
   scopesApi?: ScopesApi;
+  tasksApi?: TasksApi;
 }
 
 export function Inspector({
@@ -69,6 +72,7 @@ export function Inspector({
   onClose,
   checksApi,
   scopesApi,
+  tasksApi,
 }: InspectorProps) {
   const { incoming, outgoing } = connections(graph, block.id);
   return (
@@ -91,25 +95,12 @@ export function Inspector({
       <ConnectionList title="Входящие" items={incoming} direction="in" onSelect={onSelect} />
       <ConnectionList title="Исходящие" items={outgoing} direction="out" onSelect={onSelect} />
       <ScopesPanel blockId={block.id} api={scopesApi} />
-      <section className="inspector__agent">
-        <h3 className="inspector__heading">Задача агенту</h3>
-        <textarea
-          className="inspector__prompt"
-          placeholder={`Что поправить в блоке «${block.name}»?`}
-          rows={3}
-          disabled
-        />
-        <div className="inspector__agent-foot">
-          <span className="inspector__scope">
-            <Icon name="lock" size={14} />
-            Только пути из области агента
-          </span>
-          <button type="button" className="glass-button" disabled>
-            Отправить
-          </button>
-        </div>
-        <p className="inspector__hint">Чат с агентом появится в версии 0.3.0</p>
-      </section>
+      <BlockTasks
+        projectId={graph.project_id}
+        blockId={block.id}
+        blockName={block.name}
+        api={tasksApi}
+      />
     </aside>
   );
 }

@@ -1,10 +1,18 @@
 import json
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.models import BlockKind, CheckMethod, CheckStatus, MemberRole, ScopeAccess
+from app.models import (
+    BlockKind,
+    ChangeRequestStatus,
+    CheckMethod,
+    CheckStatus,
+    MemberRole,
+    ScopeAccess,
+    TaskStatus,
+)
 from app.services.check_config import normalize_config, normalize_target
 from app.services.scope import normalize_glob
 from app.services.status import BlockStatus
@@ -51,6 +59,10 @@ class LinkOut(BaseModel):
     label: str | None
 
 
+class LinkUpdate(StrictModel):
+    label: str | None = Field(max_length=100)
+
+
 class LinkCreate(StrictModel):
     source_block_id: int
     target_block_id: int
@@ -94,6 +106,7 @@ class StatusChange(BaseModel):
 
 class ProbeAccepted(BaseModel):
     accepted: int
+    duplicates: int
     status_changes: list[StatusChange]
 
 
@@ -162,6 +175,8 @@ class CheckCreate(StrictModel):
 
     @model_validator(mode="after")
     def valid_for_method(self) -> "CheckCreate":
+        if self.timeout_sec > self.interval_sec:
+            raise ValueError("таймаут не может быть больше интервала проверки")
         self.name = blank_to_none(self.name)
         self.target = normalize_target(self.method, self.target)
         self.config = normalize_config(self.method, self.config)
@@ -243,6 +258,25 @@ class ProjectCreated(MemberProject):
     probe_token: str
 
 
+class ProjectOut(MemberProject):
+    description: str | None
+    repo_full_name: str
+    default_branch: str
+    created_at: datetime
+
+
+class ProjectUpdate(StrictModel):
+    name: str | None = Field(default=None, min_length=1, max_length=150)
+    description: str | None = None
+    default_branch: str | None = Field(default=None, min_length=1, max_length=100)
+
+    @model_validator(mode="after")
+    def not_empty(self) -> "ProjectUpdate":
+        if not self.model_fields_set:
+            raise ValueError("нужно передать хотя бы одно поле")
+        return self
+
+
 class MemberOut(BaseModel):
     user_id: int
     email: str
@@ -262,3 +296,159 @@ class MemberAdd(StrictModel):
 
 class MemberUpdate(StrictModel):
     role: MemberRole
+
+
+class ApiKeyCreate(StrictModel):
+    name: str = Field(min_length=1, max_length=100)
+    expires_in_days: int = Field(default=90, ge=1, le=365)
+
+
+class ApiKeyOut(BaseModel):
+    id: int
+    name: str
+    prefix: str
+    created_at: datetime
+    expires_at: datetime
+    last_used_at: datetime | None
+
+
+class ApiKeyCreated(ApiKeyOut):
+    key: str
+
+
+class UserRef(BaseModel):
+    id: int
+    full_name: str
+
+
+class ChangeRequestRef(BaseModel):
+    branch_name: str
+    pr_number: int
+    status: ChangeRequestStatus
+
+
+class TaskCreate(StrictModel):
+    title: str = Field(min_length=1, max_length=200)
+    description: str | None = Field(default=None, max_length=4000)
+
+    @field_validator("title")
+    @classmethod
+    def title_not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("title must not be blank")
+        return value.strip()
+
+    @field_validator("description")
+    @classmethod
+    def description_or_none(cls, value: str | None) -> str | None:
+        return blank_to_none(value)
+
+
+class TaskQuery(BaseModel):
+    status: TaskStatus | None = Field(default=None, description="Только задачи в этом статусе")
+    block_id: int | None = Field(default=None, ge=1, description="Только задачи этого блока")
+    author_id: int | None = Field(default=None, ge=1, description="Только задачи этого автора")
+    assignee_id: int | None = Field(default=None, ge=1, description="Только задачи этого исполнителя")
+    reviewer_id: int | None = Field(default=None, ge=1, description="Только задачи этого проверяющего")
+    created_from: date | None = Field(default=None, description="Поставлены не раньше этой даты")
+    created_to: date | None = Field(default=None, description="Поставлены не позже этой даты")
+
+
+class TaskOut(BaseModel):
+    id: int
+    project_id: int
+    block_id: int
+    block_name: str
+    title: str
+    description: str | None
+    status: TaskStatus
+    author: UserRef
+    assignee: UserRef | None
+    reviewer: UserRef | None
+    change_request: ChangeRequestRef | None
+    created_at: datetime
+    finished_at: datetime | None
+    allowed_transitions: list[TaskStatus]
+
+
+class TaskEventOut(BaseModel):
+    id: int
+    at: datetime
+    actor: UserRef
+    from_status: TaskStatus | None
+    to_status: TaskStatus
+    comment: str | None
+
+
+class TaskDetail(TaskOut):
+    events: list[TaskEventOut]
+
+
+class TaskTransition(StrictModel):
+    to: TaskStatus
+    comment: str | None = Field(default=None, max_length=1000)
+    assignee_id: int | None = Field(default=None, ge=1)
+    reviewer_id: int | None = Field(default=None, ge=1)
+    branch_name: str | None = Field(default=None, min_length=1, max_length=200)
+    pr_number: int | None = Field(default=None, ge=1)
+
+    @field_validator("comment", "branch_name")
+    @classmethod
+    def text_or_none(cls, value: str | None) -> str | None:
+        return blank_to_none(value)
+
+
+class ReportStatusCount(BaseModel):
+    status: TaskStatus
+    count: int
+
+
+class ReportBlock(BaseModel):
+    block_id: int
+    block_name: str
+    submitted: int
+    approved: int
+
+
+class ReportAssignee(BaseModel):
+    user: UserRef
+    assigned: int
+    approved: int
+    returned: int
+
+
+class TaskReport(BaseModel):
+    date_from: date
+    date_to: date
+    submitted: int
+    approved: int
+    rejected: int
+    open: int
+    returned: int
+    avg_hours_to_decision: float | None
+    avg_hours_to_approve: float | None
+    by_status: list[ReportStatusCount]
+    by_block: list[ReportBlock]
+    by_assignee: list[ReportAssignee]
+
+
+class WebhookCreate(StrictModel):
+    url: str = Field(min_length=8, max_length=500)
+
+    @field_validator("url")
+    @classmethod
+    def http_url(cls, value: str) -> str:
+        value = value.strip()
+        if not value.startswith(("http://", "https://")) or " " in value:
+            raise ValueError("url must start with http:// or https://")
+        return value
+
+
+class WebhookOut(BaseModel):
+    id: int
+    url: str
+    created_at: datetime
+
+
+class WebhookCreated(WebhookOut):
+    secret: str

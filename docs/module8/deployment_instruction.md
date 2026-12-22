@@ -53,19 +53,17 @@ docker compose -f deploy/docker-compose.yml up -d --build
 
    Ожидаемый вывод: `health: {"status":"ok","version":"..."}`, `frontend: index.html served`, `proxy: /api via nginx returns 401 application/problem+json`.
 
-3. Ключевой сценарий — граф системы клиента со статусами. Загрузить демо-данные, зарегистрировать пользователя и сделать его владельцем демо-проекта:
+3. Ключевой сценарий — граф системы клиента со статусами и задачи по блокам. Загрузить демо-данные, войти владельцем демо-проекта и проверить граф:
 
    ```bash
-   docker compose -f deploy/docker-compose.yml exec -T db psql -U pult -d pult -v ON_ERROR_STOP=1 -q < backend/scripts/seed_demo.sql
+   docker compose -f deploy/docker-compose.yml exec -T db psql -U pult -d pult -1 -v ON_ERROR_STOP=1 -q < backend/migrations/seed_demo.sql
    curl -fsS -c /tmp/jar -H "Content-Type: application/json" \
-     -d '{"email":"me@example.com","password":"my-password-123","full_name":"Проверка"}' \
-     http://localhost:8080/api/v1/auth/register
-   docker compose -f deploy/docker-compose.yml exec -T db psql -U pult -d pult -c \
-     "insert into project_member (project_id, user_id, role) select 1, id, 'owner' from app_user where email = 'me@example.com'"
+     -d '{"email":"owner@example.com","password":"pult-demo-2026"}' \
+     http://localhost:8080/api/v1/auth/login
    SMOKE_COOKIE="pult_session=$(awk '$6 == "pult_session" {print $7}' /tmp/jar)" EXPECT_BLOCKS=8 deploy/smoke.sh
    ```
 
-   Ожидаемо в конце: `graph: {...}` с 8 блоками. В браузере: http://localhost:8080, вход `me@example.com` / `my-password-123`, на доске граф из 8 блоков со статусами.
+   Ожидаемо в конце: `graph: {...}` с 8 блоками. В браузере: http://localhost:8080, вход `owner@example.com` / `pult-demo-2026` (ещё `dev@example.com` — разработчик, `client@example.com` — заказчик, пароль тот же). На доске граф из 8 блоков, в шапке разделы «Задачи» и «Отчёт».
 
 ## Сохранность данных
 
